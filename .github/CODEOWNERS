@@ -1,12 +1,5 @@
-# Every change needs owner review (branch protection: "Require review from Code Owners").
+# Default owner for everything.
 * @simonangel-fong
 
-# Called out explicitly so ownership stays clear if more maintainers are added.
-# Runbooks feed the knowledge base (threat T-28).
-/kb/runbooks/          @simonangel-fong
-# AI configuration: PRs must also link an ADR (ci.yml adr-link check).
-/config/               @simonangel-fong
-/terraform/modules/bedrock/ @simonangel-fong
 # CI/CD and deploy trust (threat T-17).
-/.github/              @simonangel-fong
-/terraform/bootstrap/  @simonangel-fong
+/.github/ @simonangel-fong

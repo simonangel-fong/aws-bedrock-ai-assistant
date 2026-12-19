@@ -212,7 +212,7 @@ Examples: _"Find Jane Doe, born 1968-04-12."_, _"Summarize her last three visits
 | ----------- | --------------------------------------------------------------------------------------------------------- |
 | **MVP**     | Sections 4–8: four scenarios, two assistant profiles, model evaluation, guardrails, cost reporting, audit and anomaly detection, CI/CD |
 | **v1.1**    | Streaming responses                                                                                       |
-| **Backlog** | Care-team scoping and break-glass access; SSO; web search for DevOps (allowlisted); general employee role; evaluation as a CI gate; load testing; AWS Audit Manager; patient access-request export; separate dev/prod environments |
+| **Backlog** | Care-team scoping and break-glass access; SSO; web search for DevOps (allowlisted); general employee role; evaluation as a CI gate; load testing; AWS Audit Manager; patient access-request export; a deployed production environment |
 
 ## 10. Success metrics
 

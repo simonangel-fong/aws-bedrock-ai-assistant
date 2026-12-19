@@ -104,10 +104,10 @@ All resources are in **`ca-central-1`**. Model inference runs only in `ca-centra
 
 ### 4.1 Assistant profiles
 
-A profile is a YAML file in `config/profiles/`, bundled into the chat Lambda package so it's versioned with each release (**ADR**).
+A profile is a YAML file in `app/`, stored next to its prompts and bundled into the chat Lambda package so it's versioned with each release (**ADR**).
 
 ```yaml
-# config/profiles/clinical.yaml
+# clinical profile
 id: clinical
 allowed_groups: [clinician]
 model_id: ca.anthropic.claude-sonnet-5-5   # set by the model-selection ADR
@@ -179,7 +179,7 @@ Same as 5.1, but without tools. The chat Lambda calls `Retrieve` on the runbook 
 
 ### 5.3 Cost reporting
 
-1. The chat service writes a `usage` item per request (tokens, model, role, estimated cost from `config/pricing.yaml`).
+1. The chat service writes a `usage` item per request (tokens, model, role, estimated cost from the pricing table bundled with the Lambda code).
 2. DynamoDB Streams triggers the aggregator, which increments `usage_agg` counters (`date#role#model`). The finance dashboard reads these, so data is seconds to minutes old (AC-F1).
 3. On the 1st of each month at 06:00 `America/Toronto`, EventBridge Scheduler runs the report Lambda. It reads the month's aggregates and Bedrock cost from Cost Explorer, renders the PDF, writes it to `s3://<project>-app/reports/YYYY-MM/`, writes a copy to `s3://<project>-audit/evidence/finance-reports/YYYY-MM/`, and records the SHA-256 hash in the evidence object's metadata.
 
@@ -200,7 +200,7 @@ flowchart LR
   KBS --> MAN[Write release manifest → audit bucket evidence/]
 ```
 
-The **runbook PHI scan** checks every file under `kb/runbooks/` for PHI patterns (Ontario health card numbers, dates of birth next to names, phone numbers, email addresses, postal codes). Any match fails the PR, so PHI never reaches the knowledge base (threat T-27). False positives are cleared with an inline allow marker that a reviewer must approve.
+The **runbook PHI scan** checks every file under `sample-data/runbooks/` for PHI patterns (Ontario health card numbers, dates of birth next to names, phone numbers, email addresses, postal codes). Any match fails the PR, so PHI never reaches the knowledge base (threat T-27). False positives are cleared with an inline allow marker that a reviewer must approve.
 
 The **residency check** resolves every configured model ID. For inference profiles it calls `GetInferenceProfile` and fails if any destination region is outside Canada, or if any model ARN has no region (global routing). For foundation models it checks that the model is invoked in `ca-central-1`.
 
@@ -293,7 +293,7 @@ Two buckets, split by one rule: **immutable records go in the audit bucket, ever
 | `evidence/evaluations/`      | Evaluation results and scorecards                              | Evaluation role          |
 | `evidence/finance-reports/`  | Archived monthly PDF copies with SHA-256 hash                  | Report Lambda            |
 
-Lifecycle (audit bucket): Glacier Deep Archive at 90 d, expire after the retention period. Object Lock mode and retention are Terraform variables: compliance mode for 7 years in `prod`, governance mode for 1 day in `demo` (**ADR**).
+Lifecycle (audit bucket): Glacier Deep Archive at 90 d, expire after the retention period. Object Lock mode and retention are Terraform variables: compliance mode for 7 years in `prod`, governance mode for 1 day in `dev` and `demo` (**ADR**).
 
 ### 7.4 Audit record schema
 
@@ -338,7 +338,8 @@ Alerts go to the privacy officer for **any** change to `clinician` or `auditor` 
 | Audit Lambda          | Athena on the audit database. Read on `audit/*` and `audit/evidence/*` (audit bucket). Read/write on `app/athena-results/*` |
 | Report Lambda         | `ce:GetCostAndUsage`. `usage_agg` read. Write on `app/reports/*` and `audit/evidence/finance-reports/*` |
 | Admin Lambda          | Cognito admin actions on the user pool only. Write on `user_flags`. Firehose PutRecord (audit events) |
-| CI deploy role (OIDC) | Terraform-managed resources. Assumable only from this repository's `master` branch          |
+| CI deploy role (OIDC) | Terraform-managed resources in `dev`/`demo`, within the project's name prefix and IAM path. Assumable only from jobs in this repository's `dev`/`demo` GitHub environments, which allow `master` only. Can't change CI roles, the OIDC provider or `global` state |
+| CI plan role (OIDC)   | Read-only: environment state and resource configuration, for `terraform plan` on pull requests. No state writes, no data reads |
 | Evaluation role       | Invoke all candidate models, including US-region reference models. Never attached to application workloads |
 
 Explicit denies on all application roles: `bedrock:*` outside `ca-central-1` and `ca-west-1`, and deleting the audit bucket or its objects. Access to each bucket is scoped by folder (`bucket/prefix/*`) in both IAM policies and the bucket policy.
@@ -388,8 +389,8 @@ Model output is untrusted content. If the UI rendered it as HTML or loaded image
 
 | Item        | Design                                                                                              |
 | ----------- | --------------------------------------------------------------------------------------------------- |
-| Location    | `eval/` in the repo. Run locally or from a manual GitHub workflow with the evaluation role          |
-| Datasets    | `eval/datasets/{devops,clinical,safety}.jsonl`: prompts, expected facts, expected tool calls, rubric |
+| Location    | `evaluation/` in the repo. Run locally or from a manual GitHub workflow with the evaluation role          |
+| Datasets    | `evaluation/model/`: DevOps, clinical and safety test sets (prompts, expected facts, expected tool calls, rubric). `evaluation/rag/`: retrieval test set for the knowledge base |
 | Runner      | Converse API for every candidate. Same prompts, tools, temperature. 3 runs per prompt               |
 | Scoring     | Code checks (tool name/arguments, citation presence, disclaimer, injection outcome) plus an LLM judge on a Canada-only route for correctness and faithfulness. About 10% human review |
 | Outputs     | `results.jsonl`, `scorecard.md`, `scorecard.csv`, uploaded to `<project>-audit/evidence/evaluations/<date>/`       |
@@ -409,28 +410,27 @@ Model output is untrusted content. If the UI rendered it as HTML or loaded image
 
 ```
 .
-├── app/                    # Lambda source (Python)
-│   ├── chat/               # handler, profiles, tool loop
-│   ├── tools/              # patient tools, audit writer, anomaly checks
-│   ├── sessions/  finance/  audit/  admin/  report/  aggregator/
-│   └── shared/             # auth, config, logging, errors
-├── web/                    # static UI
-├── config/                 # profiles/, prompts/, guardrails/, pricing.yaml, thresholds.yaml
-├── kb/runbooks/            # knowledge base source documents
-├── data/                   # Synthea conversion and seed scripts (synthetic only)
-├── eval/                   # evaluation harness and datasets
-├── terraform/
-│   ├── modules/            # network, identity, api, lambda, data, bedrock, audit, observability
-│   └── envs/demo/          # environment root module and variables
-├── .github/workflows/      # ci.yml, deploy.yml, evaluate.yml
-└── docs/                   # prd.md, system-design.md, adr/
+├── app/                 # application source code, including assistant profiles and prompts (§4.1)
+├── sample-data/         # synthetic sample data, never real PHI
+│   ├── runbooks/        # knowledge base source documents (§5.5)
+│   └── patients/        # synthetic patient records (§7.2)
+├── evaluation/          # evaluation harness and datasets (§9)
+│   ├── model/           # model evaluation
+│   └── rag/             # retrieval (RAG) evaluation
+├── web/                 # static UI
+├── tests/               # automated tests: unit, acceptance criteria, security tests
+├── terraform/           # infrastructure: reusable modules and environment roots (§12)
+├── .github/             # GitHub Actions workflows and their check scripts, CODEOWNERS
+└── docs/                # PRD, design documents, ADRs
 ```
 
 ## 12. Environments
 
 | Environment | Purpose                    | Notes                                                                    |
 | ----------- | -------------------------- | ------------------------------------------------------------------------ |
-| `demo`      | MVP build, testing, demo   | Governance-mode Object Lock (1 day). Synthetic data. Fully destroyable   |
+| `global`    | Cross-environment resources | This repository's CI roles. Applied locally by an admin, never by CI. State in the central state bucket |
+| `dev`       | Daily development and testing | Deployed by CI on merge to `master`. Governance-mode Object Lock (1 day). Synthetic data. Fully destroyable |
+| `demo`      | Presenting                 | Deployed by CI on manual dispatch. Same settings as `dev`. Fully destroyable |
 | `prod`      | Reference configuration    | Same modules. Compliance-mode Object Lock (7 years). Not deployed in the MVP |
 
 ## 13. Capacity, limits and cost drivers
@@ -441,12 +441,12 @@ Model output is untrusted content. If the UI rendered it as HTML or loaded image
 | Request latency budget       | 28 s Lambda timeout, p95 target ≤ 20 s                                               |
 | Bedrock quotas               | Verify tokens-per-minute quotas for the selected Canada profiles. Request increases before go-live |
 | Lambda concurrency           | Reserved concurrency on the chat Lambda to protect Bedrock quotas and cost           |
-| Main fixed cost              | Interface VPC endpoints (~7 endpoints × 2 AZs, billed hourly). The largest idle cost in `demo` |
+| Main fixed cost              | Interface VPC endpoints (~7 endpoints × 2 AZs, billed hourly). The largest idle cost in `dev` and `demo` |
 | Main variable cost           | Bedrock tokens. Capped per user per day                                              |
 
 ## 14. Implementation checks
 
-These are verified early in development and recorded as ADRs where a decision follows:
+Each check runs in the phase that first needs it (Development Plan §5) and is recorded as an ADR where a decision follows:
 
 | Check                                                                          | Fallback                                                  |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
@@ -481,5 +481,5 @@ These are verified early in development and recorded as ADRs where a decision fo
 | Synchronous chat exceeds the API timeout with multiple tool calls | Failed requests               | Tool and token caps; latency gate in evaluation; streaming in v1.1 |
 | Audit write failure blocks clinicians                            | Availability                   | Fail closed by design; critical alarm; retry with backoff        |
 | Prompt injection via patient notes or runbooks                   | Data leakage                   | Single-patient tools, server-side scope, guardrails, adversarial tests |
-| VPC endpoint cost in an idle demo                                | Cost                           | Tear down `demo` when not in use                                 |
-| Compliance-mode Object Lock applied by mistake in `demo`         | Bucket undeletable for 7 years | Mode is a per-environment variable; CI check blocks compliance mode outside `prod` |
+| VPC endpoint cost in an idle environment                         | Cost                           | Tear down `dev` and `demo` when not in use                       |
+| Compliance-mode Object Lock applied by mistake in `dev`/`demo`   | Bucket undeletable for 7 years | Mode is a per-environment variable; CI check blocks compliance mode outside `prod` |
