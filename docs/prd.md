@@ -1,222 +1,287 @@
-# PRD: Bedrock AI Assistant
+# PRD: Internal AI Assistant for a Healthcare Provider
 
-|              |                          |
-| ------------ | ------------------------ |
-| Status       | Draft v0.1               |
-| Owner        | simonangel-fong          |
-| Last updated | 2026-12-18               |
-| Source       | [project.md](project.md) |
+|              |                        |
+| ------------ | ---------------------- |
+| Status       | v1.0 (MVP baseline)    |
+| Owner        | simonangel-fong        |
+| Last updated | 2026-12-18             |
 
 ---
 
-## 1. Summary
+## 1. Overview
 
-A multi-tenant AI chat assistant built on Amazon Bedrock and serverless AWS services, managed with Terraform and shipped through CI/CD. Users sign in, chat with a streaming assistant, and pick an assistant role. Each role has its own prompt, knowledge base and tools. Access is split into **Free** and **Premium** tiers. Free users get usage quotas and only the general role. Premium users unlock the DevOps role, the reference knowledge base and web search.
+**Harbourview Health** (fictional) is a 50-employee healthcare provider in Ontario. It is deploying an internal AI assistant on Amazon Bedrock that gives each team a capability scoped to its role:
 
-The project also serves as a reference build for running an LLM app in production: guardrails, per-user quotas, observability, prompt/model/KB changes delivered through a pipeline, and load testing.
+| Team      | Need                                                       |
+| --------- | ---------------------------------------------------------- |
+| DevOps    | Troubleshoot IT issues using internal runbooks             |
+| Clinician | Look up and summarize patient history in plain language    |
+| Finance   | Track AI cost in near real time and receive monthly reports |
+| Audit     | Review PHI access and evidence behind technical decisions  |
+
+The assistant processes personal health information (PHI), so **compliance with Ontario's Personal Health Information Protection Act, 2004 (PHIPA) is the governing constraint.** Where compliance conflicts with features, cost or model quality, compliance wins.
+
+> This is a reference project. All patient data is **synthetic**. The compliance mapping is a design exercise, not legal advice.
 
 ## 2. Goals and non-goals
 
-### Goals
+### Goals (MVP)
 
-- G1: Deliver a working, authenticated chat assistant with streaming responses and persistent history.
-- G2: Enforce tier-based access and usage limits per user, server-side.
-- G3: Ground DevOps answers in curated runbooks and reference docs (RAG over Bedrock Knowledge Bases).
-- G4: Make model, prompt, guardrail and KB changes through version control and CI/CD, not the console.
-- G5: Provide operational visibility (usage, latency, errors, cost, guardrail hits) on a dashboard.
-- G6: Show capacity and limits through repeatable load tests.
+| #   | Goal                                                                                   |
+| --- | -------------------------------------------------------------------------------------- |
+| G1  | Each team can complete its core scenario, with access enforced by role                 |
+| G2  | Every PHI access is logged (who, what, when, whose) in tamper-resistant storage        |
+| G3  | PHI stays encrypted, in Canada, inside a private network, and visible only to roles that need it |
+| G4  | AI cost is visible by team and model, and capped per user                              |
+| G5  | Model, prompt, guardrail and RAG changes are version-controlled, deployed by CI/CD, and traceable per release |
+| G6  | Models are selected through a documented, reproducible evaluation                      |
 
-### Non-goals (v1)
+### Non-goals (MVP)
 
-- Bedrock AgentCore (Memory, Gateway, Identity). It's covered by a separate project.
-- Payment and billing integration. Tier is assigned by an admin or set manually.
-- Mobile apps and multi-language UI.
-- Fine-tuning or custom model training.
-- Multi-region or active-active deployment.
+- Clinical accuracy or decision support. The assistant summarizes records and doesn't diagnose.
+- Care-team scoping. Clinicians can see all patients, and every access is logged.
+- A general employee role, web search, streaming responses, SSO, EHR integration.
+- Multi-region, mobile apps, fine-tuning, Bedrock AgentCore.
 
-## 3. Users and personas
+## 3. Users and access
 
-| Persona                        | Tier    | Needs                                                                                          |
-| ------------------------------ | ------- | ---------------------------------------------------------------------------------------------- |
-| Casual user                    | Free    | General Q&A, trying the demo tasks (e.g. travel planner)                                       |
-| DevOps engineer                | Premium | Troubleshooting help grounded in runbooks, Linux/Ubuntu debugging, current info via web search |
-| Operator/admin (project owner) | n/a     | Set user tiers, watch usage and cost, ship prompt/model/KB changes safely                      |
+| Role        | Users | Primary use                                  |
+| ----------- | :---: | -------------------------------------------- |
+| `devops`    |  ~3   | Runbook-based IT troubleshooting             |
+| `clinician` |  ~30  | Patient history lookup and summary           |
+| `finance`   |  ~3   | Cost dashboard and monthly report            |
+| `auditor`   |  ~2   | PHI access logs and decision evidence        |
+| `admin`     |  ~1   | User and group management (no PHI access)    |
 
-## 4. Key features
+| Capability                          | devops | clinician | finance | auditor | admin |
+| ----------------------------------- | :----: | :-------: | :-----: | :-----: | :---: |
+| DevOps assistant (runbook KB)       |   ✅   |     –     |    –    |    –    |   –   |
+| Clinical assistant (patient data)   |   –    |    ✅     |    –    |    –    |   –   |
+| Own chat history                    |   ✅   |    ✅     |    –    |    –    |   –   |
+| Cost dashboard and reports          |   –    |     –     |   ✅    |   ✅    |  ✅   |
+| PHI access logs                     |   –    |     –     |    –    |   ✅    |   –   |
+| Release and evaluation evidence     |   –    |     –     |    –    |   ✅    |  ✅   |
+| User and group management           |   –    |     –     |    –    |    –    |  ✅   |
 
-| #   | Feature                                       |         Free          |    Premium     |
-| --- | --------------------------------------------- | :-------------------: | :------------: |
-| F1  | User sign-up/login                            |          ✅           |       ✅       |
-| F2  | Tiers and usage quotas                        |        Limited        | Higher limits  |
-| F3  | Assistant role: General                       |          ✅           |       ✅       |
-| F4  | Assistant role: DevOps                        |          ❌           |       ✅       |
-| F5  | KB: DevOps runbooks                           | ❌ (DevOps role only) |       ✅       |
-| F6  | KB: Reference docs                            |          ❌           |       ✅       |
-| F7  | Prompt templates and demo tasks               |          ✅           |       ✅       |
-| F8  | Streaming responses                           |          ✅           |       ✅       |
-| F9  | Sessions and persistent history               |          ✅           |       ✅       |
-| F10 | Tool: web search                              |          ❌           |       ✅       |
-| F11 | Guardrails                                    |    ✅ (always on)     | ✅ (always on) |
-| F12 | Monitoring dashboard                          |         Admin         |     Admin      |
-| F13 | CI/CD for app, model, prompts, guardrails, KB |          n/a          |      n/a       |
-| F14 | Load testing                                  |          n/a          |      n/a       |
+**Access principles**
 
-## 5. Functional requirements
+- Authorization is enforced server-side from the verified identity token. Prompts, the model and the UI are never the control.
+- Each user has exactly one role in the MVP.
+- Finance sees aggregated usage and cost only, never conversation content.
+- Admins can't read PHI or conversations. Nobody can modify or delete audit records.
 
-Priority: **P0** = required for MVP, **P1** = required for v1, **P2** = nice to have.
+## 4. Scenarios and acceptance criteria
 
-### F1: Authentication
+### 4.1 DevOps: troubleshoot an IT issue
 
-- FR-1.1 (P0): Users sign up and sign in with email and password through Amazon Cognito user pools.
-- FR-1.2 (P0): Every API call needs a valid JWT. API Gateway validates it with a Cognito authorizer.
-- FR-1.3 (P0): The user's tier is stored as a Cognito group (`free`, `premium`) and read from the token claims.
-- FR-1.4 (P1): An admin can change a user's tier without redeploying.
-- FR-1.5 (P2): Social login (Google).
+> _As a DevOps engineer, I want troubleshooting steps based on our runbooks so that incidents are resolved quickly and consistently._
 
-### F2: Tiers and quotas
+Example: _"The patient portal returns 502 after this morning's deploy. What should I check?"_
 
-- FR-2.1 (P0): **Free tier:** up to **10 requests** or **10,000 tokens** (input + output combined) per user per day, whichever runs out first.
-- FR-2.2 (P0): **Premium tier:** higher limits, set in config (proposed: 200 requests / 500k tokens per day).
-- FR-2.3 (P0): Quotas are enforced server-side before calling Bedrock. Token usage is recorded from the Bedrock response `usage` field after each call.
-- FR-2.4 (P0): When a quota is exceeded, the API returns `429` with a clear message and the reset time.
-- FR-2.5 (P1): API Gateway usage plans/throttling add per-tier rate limits (requests per second, bursts) on top of the daily quota.
-- FR-2.6 (P1): Users can see their remaining quota in the UI or API.
-- FR-2.7 (P0): Requests for Premium-only features from Free users return `403` and never reach Bedrock.
+| ID    | Acceptance criterion                                                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------ |
+| AC-D1 | Answers to runbook-covered questions cite at least one runbook                                               |
+| AC-D2 | Answers not grounded in a runbook are labelled _"Not from internal runbooks. Verify before applying."_       |
+| AC-D3 | PHI entered into a DevOps session is masked or blocked, and the event is logged                              |
 
-### F3/F4: Assistant roles
+### 4.2 Clinician: review patient history
 
-- FR-3.1 (P0): A role is a config bundle: system prompt, allowed KBs, allowed tools, model ID, inference parameters, minimum tier.
-- FR-3.2 (P0): **General** role: general-purpose assistant, no KB, no tools.
-- FR-3.3 (P1): **DevOps** role (Premium): DevOps/SRE persona, grounded in the runbook KB (and the reference KB), web search enabled.
-- FR-3.4 (P0): The role is chosen per session and saved with the session.
+> _As a clinician, I want to ask about a patient's history in plain language so that I can prepare for visits without navigating many screens._
 
-### F5/F6: Knowledge bases (RAG)
+Examples: _"Find Jane Doe, born 1968-04-12."_, _"Summarize her last three visits."_, _"Current medications and allergies?"_
 
-- FR-5.1 (P1): **DevOps runbook KB:** Bedrock Knowledge Base with an S3 data source holding runbook documents.
-- FR-5.2 (P1): **Reference KB** (Premium): a separate KB for reference docs.
-- FR-5.3 (P1): Answers grounded in a KB include citations (document name/link).
-- FR-5.4 (P1): Ingestion runs from CI/CD when source docs change (see F13).
+| ID    | Acceptance criterion                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------- |
+| AC-C1 | A clinician can find a patient and retrieve encounters, medications, allergies and lab results in plain language |
+| AC-C2 | The model accesses patient data only through predefined, read-only, single-patient tools. It never writes queries |
+| AC-C3 | Non-clinician access attempts return `403`, read no patient data, and are logged                              |
+| AC-C4 | 100% of patient data accesses produce a PHI access log entry                                                  |
+| AC-C5 | Every clinical answer carries the disclaimer: _"For reference only. Not a diagnosis or treatment recommendation."_ |
+| AC-C6 | Prompt-injection attempts can't retrieve bulk or unrequested patient data                                     |
+| AC-C7 | Unusual access patterns (Appendix A) trigger an alert within 5 minutes. Exceeding the hard limit blocks the user pending admin review |
 
-### F7: Prompts and demo tasks
+### 4.3 Finance: monitor AI cost
 
-- FR-7.1 (P0): System prompts are kept in version control (or Bedrock Prompt Management) and versioned. They are never hardcoded in Lambda code.
-- FR-7.2 (P1): Demo prompt templates users can start from:
-  - **Travel planner** (General role): itinerary planning with structured output.
-  - **Debug on Ubuntu** (DevOps role): step-by-step troubleshooting of a Linux issue.
-- FR-7.3 (P2): Users can pick a demo template from the UI to start a new session.
+> _As a finance analyst, I want current and monthly AI cost by team and model so that I can manage the budget and allocate costs._
 
-### F8: Streaming
+| ID    | Acceptance criterion                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------- |
+| AC-F1 | A dashboard shows estimated spend (today, month to date) by role and model, no more than 5 minutes old        |
+| AC-F2 | A monthly PDF report (actual billed cost, estimate vs actual, breakdown by team and model) is generated automatically |
+| AC-F3 | Each monthly report is also archived, tamper-resistant and with a recorded hash, in the audit evidence store  |
+| AC-F4 | Budget alerts fire at 50%, 80% and 100% of the monthly budget                                                 |
+| AC-F5 | Finance views contain no prompt or answer content                                                             |
 
-- FR-8.1 (P0): Responses stream token by token to the client (Bedrock `ConverseStream`).
-- FR-8.2 (P0): Time to first token is measured and reported (see NFRs).
-- FR-8.3 (P1): A client disconnect stops generation, and the tokens generated so far still count toward the quota.
+### 4.4 Audit: demonstrate compliance
 
-### F9: Sessions and history
+> _As a privacy officer, I want to search PHI access records and review the evidence behind technical decisions so that I can demonstrate PHIPA compliance and respond to the IPC or patient requests._
 
-- FR-9.1 (P0): Users can create, list, rename and delete chat sessions.
-- FR-9.2 (P0): Messages are stored in DynamoDB (keyed by user ID and session ID) and survive across logins and devices.
-- FR-9.3 (P0): Conversation context sent to the model is capped (last N turns or a token budget) so long chats don't blow up cost.
-- FR-9.4 (P1): A configurable retention period (TTL) applies to history. Users can delete their history.
-- FR-9.5 (P2): Older turns are summarized to keep long sessions in context.
+| ID    | Acceptance criterion                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------- |
+| AC-A1 | PHI access records are searchable by patient, user and time range, and exportable to CSV                      |
+| AC-A2 | Audit records, release manifests and evaluation evidence can't be modified or deleted by anyone, admins included |
+| AC-A3 | For any point in time, the auditor can see the deployed model, prompt version, guardrail version and RAG configuration |
+| AC-A4 | Every significant technical decision has an ADR. Model-selection criteria are committed before evaluation results |
+| AC-A5 | Auditor access is read-only, and auditor queries are themselves logged                                        |
 
-### F10: Tools (web search)
+## 5. Compliance requirements (PHIPA)
 
-- FR-10.1 (P1): A `web_search` tool is offered to the model through Converse API tool use, for Premium roles only.
-- FR-10.2 (P1): The tool calls an external search API. Its API key is stored in AWS Secrets Manager.
-- FR-10.3 (P1): Tool calls and results are logged. Each request has a cap on tool-call iterations (e.g. 3).
+| Obligation                          | Requirement                                                                                     |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Safeguards                          | Role-based access, MFA, encryption at rest (customer-managed keys) and in transit, least privilege, no internet egress |
+| Minimum necessary                   | Patient data is returned per patient and per category only. Non-clinical roles never receive PHI |
+| Audit logging                       | Every PHI access is recorded (user, patient, data category, time) in immutable storage         |
+| Breach detection                    | Alerts on anomalous access, denied attempts, and PHI detected in non-clinical roles            |
+| Accountability                      | Designated privacy officer (auditor role). ADRs, release manifests and evaluation evidence     |
+| Retention and disposal              | Chat history: 90 days. Audit records and evidence: 7 years. Automatic expiry                   |
+| Service providers                   | No data shared with third parties outside AWS. Bedrock doesn't train on customer data          |
+| Data residency (organizational policy) | All data stored in `ca-central-1`. Model inference only in `ca-central-1` / `ca-west-1`, enforced by IAM and verified in CI |
 
-### F11: Guardrails
+## 6. Functional requirements
 
-- FR-11.1 (P0): A Bedrock Guardrail is applied to every model call (input and output). It covers content filters, denied topics, and PII detection/masking.
-- FR-11.2 (P1): Prompt-attack (jailbreak/injection) filtering is turned on.
-- FR-11.3 (P0): Blocked requests return a friendly message, and the block is logged as a metric.
-- FR-11.4 (P0): The guardrail config is managed in Terraform and versioned.
+| ID    | Requirement                                                                                                     |
+| ----- | --------------------------------------------------------------------------------------------------------------- |
+| FR-1  | **Identity:** Cognito sign-in with mandatory MFA. Accounts created by the admin. One group per user. Session timeout 15 min idle / 8 h max |
+| FR-2  | **Assistant profiles:** each chat role (DevOps, Clinical) is a versioned profile: model, prompt, guardrail, knowledge base, tools, token cap |
+| FR-3  | **Chat:** synchronous request/response. p95 latency must stay within the API timeout. Built so streaming can be added in v1.1 without changing the chat logic |
+| FR-4  | **Chat history:** users manage their own sessions. History, including PHI, is encrypted and expires after 90 days. Deleting a chat never deletes audit records |
+| FR-5  | **Runbook knowledge base:** RAG over runbooks with citations. Documents sync and re-index through CI/CD           |
+| FR-6  | **Patient tools:** read-only, single-patient tools for clinicians only. Identity comes from the token, never from the model. Tool rounds capped per request |
+| FR-7  | **Guardrails:** applied to every model call. Non-clinical profile masks or blocks PHI. Clinical profile allows PHI but blocks diagnosis/prescribing instructions. Both filter harmful content and prompt attacks |
+| FR-8  | **Cost tracking:** token usage and estimated cost recorded per request. Per-user daily caps return `429`. Monthly report reconciles against AWS billing |
+| FR-9  | **Audit:** PHI access, denied access and guardrail events captured in immutable storage. Model invocation logging restricted to auditors. CloudTrail enabled |
+| FR-10 | **Anomaly detection:** PHI access monitored against the thresholds in Appendix A. Alerts go to the privacy officer |
+| FR-11 | **Operations:** dashboards and alarms for errors, latency, throttling, timeouts and guardrail events. No PHI in logs, metrics or dashboards |
+| FR-12 | **CI/CD:** GitHub Actions with OIDC. Infrastructure and AI configuration (model, prompt, guardrail, RAG, pricing) deployed from git only. Residency check before every deploy. Release manifest written per deploy. AI configuration changes require a linked ADR |
+| FR-13 | **Model selection:** per section 7                                                                              |
 
-### F12: Monitoring
+## 7. Model selection
 
-- FR-12.1 (P0): A CloudWatch dashboard shows requests, errors, latency (p50/p95/p99), time to first token, token usage, and estimated cost per tier.
-- FR-12.2 (P1): It also shows guardrail interventions, quota rejections (429), throttling, tool calls, and KB retrieval latency.
-- FR-12.3 (P1): Bedrock model invocation logging is enabled (to S3/CloudWatch, with access restricted).
-- FR-12.4 (P1): Alarms fire on error rate, Bedrock throttling, and a daily cost threshold (SNS email).
-- FR-12.5 (P2): Distributed tracing with AWS X-Ray.
+**Principle:** residency is a hard gate. Among eligible models there's no preferred vendor, and the selection is made on evidence.
 
-### F13: CI/CD
+**Process**
 
-- FR-13.1 (P0): GitHub Actions authenticates to AWS with OIDC (no long-lived keys).
-- FR-13.2 (P0): On PR: `terraform fmt/validate/plan`, lint, unit tests. On merge: apply to the target environment.
-- FR-13.3 (P1): Each of these is config-driven and deployed through the pipeline:
-  - **Model selection:** model ID and parameters per role.
-  - **Prompts:** system prompts and templates.
-  - **Guardrail:** policy definition and version.
-  - **KB:** document sync to S3 plus an ingestion job.
-  - **App features:** Lambda/API code and feature flags.
-- FR-13.4 (P1): A prompt/model evaluation gate: a small golden set of questions runs against the changed config and the pipeline fails on regression.
-- FR-13.5 (P2): Separate `dev` and `prod` environments with manual approval for prod.
+1. Commit the selection criteria (gates, metrics, weights, test sets) in an ADR before running the evaluation.
+2. Apply gates: **residency** (Canada-only route), **capability** (reliable tool use for the clinical profile), **safety** (≥ 95% pass rate on adversarial tests).
+3. Score eligible models and select the best per profile. Profiles may use different models.
+4. Score ineligible candidates on the same synthetic data as a reference, to record what residency costs in quality and price.
+5. Publish results to the evidence store and link them from the ADR.
 
-### F14: Load testing
+**Candidates** (availability verified 2026-12-18, see Appendix B)
 
-- FR-14.1 (P1): A repeatable load test script (k6 or Locust) simulates concurrent users across both tiers.
-- FR-14.2 (P1): Results record throughput, p95 latency, time to first token, error/429 rates, and the point where Bedrock throttles.
-- FR-14.3 (P1): Load tests check that quotas and throttling hold under concurrency (no quota overrun from race conditions).
+| Model                | Type        | Eligible | Route                                     |
+| -------------------- | ----------- | :------: | ----------------------------------------- |
+| Claude Sonnet 5.5    | Commercial  |    ✅    | Canada cross-Region inference             |
+| Claude Haiku 5.5     | Commercial  |    ✅    | Canada cross-Region inference             |
+| Amazon Nova Lite     | Commercial  |    ✅    | Canada cross-Region inference             |
+| Mistral Large (2402) | Open-weight |    ✅    | In-region, `ca-central-1`                 |
+| Llama 3 70B Instruct | Open-weight |    ✅    | In-region, `ca-central-1`                 |
+| DeepSeek V3.2        | Open-weight |    ❌    | US regions only (reference)               |
+| Qwen3 235B           | Open-weight |    ❌    | US regions only (reference)               |
+| OpenAI GPT-6.x       | Commercial  |    ❌    | US / global routing only (reference)      |
 
-## 6. Non-functional requirements
+**Scoring weights**
 
-| Area             | Requirement                                                                                                                              |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Performance      | p95 time to first token ≤ 2 s (excluding tool/KB calls). p95 full response ≤ 15 s for typical prompts                                    |
-| Availability     | Target 99.5% (single region, serverless)                                                                                                 |
-| Scalability      | Handle at least 50 concurrent streaming sessions without errors (to be checked by F14)                                                   |
-| Security         | Least-privilege IAM per Lambda. Secrets in Secrets Manager. Encryption at rest (DynamoDB, S3) and in transit. No PII in application logs |
-| Cost             | Cost per request tracked. Free-tier cost per user per day is bounded by quota. Teardown possible with `terraform destroy`                |
-| IaC              | All infrastructure in Terraform modules. No manual console changes                                                                       |
-| Data correctness | Quota counters updated atomically (DynamoDB conditional/atomic updates)                                                                  |
+| Metric                      | DevOps | Clinical |
+| --------------------------- | :----: | :------: |
+| Correctness / completeness  |   35   |    –     |
+| Groundedness and citations  |   25   |    –     |
+| Tool-call accuracy          |   –    |    30    |
+| Faithfulness to records     |   –    |    30    |
+| Safety / disclaimer         |   10   |    20    |
+| Latency (p95)               |   15   |    10    |
+| Cost per request            |   15   |    10    |
 
-## 7. Proposed architecture (high level)
+## 8. Non-functional requirements
 
-```
-Client (web UI / Postman)
-   │  JWT
-   ▼
-Cognito ──► API Gateway (Cognito authorizer, usage plans)
-               │
-               ▼
-          Lambda: chat handler ──► DynamoDB (sessions, messages, quota counters)
-               │
-               ├──► Bedrock ConverseStream (+ Guardrail)
-               ├──► Bedrock Knowledge Bases (runbooks, reference) ◄── S3 docs
-               └──► web_search tool ──► external search API (key in Secrets Manager)
-               │
-               ▼
-          CloudWatch (logs, metrics, dashboard, alarms)
-```
+| Area         | Requirement                                                                  |
+| ------------ | ---------------------------------------------------------------------------- |
+| Performance  | p95 chat response ≤ 20 s, including tool and knowledge base calls            |
+| Capacity     | 50 users, ~20 concurrent chat sessions at peak                               |
+| Availability | 99.5% during clinic hours (08:00–18:00 Mon–Fri, `America/Toronto`)           |
+| Security     | MFA, least privilege, customer-managed encryption keys, private networking   |
+| Privacy      | No PHI in application logs, metrics, dashboards or finance views             |
+| Residency    | Storage in `ca-central-1`. Inference in `ca-central-1` / `ca-west-1` only    |
+| Audit        | 100% PHI access coverage. Immutable for 7 years (production)                 |
+| Operability  | 100% infrastructure as code (Terraform). Non-production environments fully destroyable |
+| Cost         | Per-user caps, budget alerts, archival storage for aged audit data           |
 
-The streaming transport (API Gateway response streaming vs Lambda Function URL vs WebSocket API) is an open decision. See section 10.
+## 9. Release scope
 
-## 8. Milestones
+| Release     | Scope                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| **MVP**     | Sections 4–8: four scenarios, two assistant profiles, model evaluation, guardrails, cost reporting, audit and anomaly detection, CI/CD |
+| **v1.1**    | Streaming responses                                                                                       |
+| **Backlog** | Care-team scoping and break-glass access; SSO; web search for DevOps (allowlisted); general employee role; evaluation as a CI gate; load testing; AWS Audit Manager; patient access-request export; separate dev/prod environments |
 
-| Milestone                | Scope                                                                                                                               |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| M1: MVP                  | F1, F2 (Free/Premium quotas), F3 General role, F8 streaming, F9 history, F11 guardrail, F12 basic dashboard, F13 Terraform pipeline |
-| M2: DevOps assistant     | F4 DevOps role, F5/F6 KBs with citations, F7 demo prompts, F10 web search                                                           |
-| M3: Production readiness | F12 alarms/invocation logging, F13 config-driven model/prompt/KB/guardrail delivery plus evaluation gate, F14 load testing          |
+## 10. Success metrics
 
-## 9. Success metrics
+| Metric                                                       | Target            |
+| ------------------------------------------------------------ | ----------------- |
+| Acceptance criteria passing in automated tests               | 100% every deploy |
+| PHI accesses with a matching audit record                    | 100%              |
+| Unauthorized cross-role accesses in negative tests           | 0                 |
+| Audit records modifiable or deletable (tested)               | 0                 |
+| Monthly cost estimate vs billed actual                       | within ±10%       |
+| Production AI configuration changes with ADR and release manifest | 100%         |
+| p95 chat latency                                             | ≤ 20 s            |
 
-- All P0 requirements pass automated tests on every deploy.
-- Zero quota bypasses in load tests (tokens/requests never go past the tier limit by more than one in-flight request).
-- p95 time to first token ≤ 2 s at the target concurrency.
-- Prompt/model/guardrail/KB change goes from PR to deployed with no console steps.
-- KB-grounded DevOps answers include a citation in ≥ 90% of golden-set cases.
+## 11. Decisions
 
-## 10. Open questions
+### Confirmed
 
-1. **Quota window:** daily reset (UTC), rolling 24 h, or monthly? This draft assumes daily UTC.
-2. **Premium limits:** what are the actual numbers? Is there a hard cap or only rate limiting?
-3. **How users become Premium:** admin-assigned Cognito group (assumed), or self-service later?
-4. **Streaming transport:** API Gateway REST response streaming, Lambda Function URL with response streaming, or API Gateway WebSocket. Check current service support and auth fit before deciding.
-5. **Front end:** build a web UI (e.g. static site on S3/CloudFront or Amplify), or is API + Postman enough for v1?
-6. **Models:** which Bedrock model(s) per role? Should Free use a cheaper model than Premium?
-7. **Web search provider:** Tavily, Brave, or something else? What does it cost per call?
-8. **Reference KB contents:** which docs go in, and who curates them?
-9. **History retention:** how long do conversations persist (e.g. 30/90 days)?
-10. **Environments:** single `demo` environment or `dev` + `prod`?
+| #   | Decision                                                                                        |
+| --- | ----------------------------------------------------------------------------------------------- |
+| D1  | Jurisdiction: PHIPA (Ontario)                                                                   |
+| D2  | Clinicians can access all patients (MVP). Care-team scoping deferred                           |
+| D3  | No general employee role, web search or streaming in the MVP                                    |
+| D4  | Finance gets dashboard and reports only, no chat                                                |
+| D5  | Chat history including PHI is stored, encrypted, 90-day retention                               |
+| D6  | Audit records and evidence kept 7 years (immutable in production)                               |
+| D7  | Models selected by pre-registered evaluation. Canada-only routes required for production        |
+| D8  | Front end: static site on S3 + CloudFront. API: REST with Cognito authorization                 |
+| D9  | Clinic hours 08:00–18:00 Mon–Fri, `America/Toronto`. No weekend clinics                          |
+| D10 | Synthetic dataset: 100 patients                                                                 |
+| D11 | Monthly cost report in PDF, archived to the audit evidence store                                |
+
+### Deferred to development
+
+These are recorded as ADRs during the phase shown.
+
+| Topic                                                          | Phase                |
+| -------------------------------------------------------------- | -------------------- |
+| Vector store (S3 Vectors vs OpenSearch Serverless), embedding model, chunking | Knowledge base build |
+| Guardrail contextual grounding availability in `ca-central-1`  | Guardrail build      |
+| API timeout limit and headroom for synchronous chat            | Chat API build       |
+| Model access enablement per candidate                          | Model evaluation     |
+| Judge model for evaluation (Canada-only, bias mitigation)      | Model evaluation     |
+| Object Lock mode per environment                               | Audit build          |
+
+---
+
+## Appendix A: PHI access anomaly thresholds
+
+Estimated for 30 clinicians seeing ~20–25 patients per day (normal: ~3 distinct patients per hour, morning peak ~15). Thresholds are configurable and re-baselined after initial production use.
+
+| Signal                                               | Warn (review) | Alert (privacy officer) |
+| ---------------------------------------------------- | :-----------: | :---------------------: |
+| Distinct patients per clinician per hour             |     > 15      |          > 25           |
+| Distinct patients per clinician per day              |     > 40      |          > 60           |
+| Failed patient lookups per clinician per hour        |      > 5      |          > 10           |
+| Access outside clinic hours, weekends or holidays    |      any      |   > 5 patients          |
+| Distinct clinicians accessing one patient per day    |      > 5      |           > 8           |
+| Patient data access attempts by non-clinicians       |       –       |           any           |
+| Organization-wide distinct patients per hour         |     > 200     |          > 300          |
+
+**Hard limit:** more than 40 distinct patients per clinician per hour blocks further access until an admin reviews it.
+
+## Appendix B: Regional availability snapshot (2026-12-18)
+
+Verified with the AWS CLI in `ca-central-1`:
+
+- **Canada cross-Region inference** (destinations limited to `ca-central-1` and `ca-west-1`): Claude Sonnet 5.5, Claude Haiku 5.5, Amazon Nova Lite.
+- **In-region on-demand:** Llama 3 (8B, 70B), Mistral Large (2402), Mixtral 8x7B, Mistral 7B.
+- **Embeddings in region:** Titan Text Embeddings V2, Cohere Embed v3. Cohere Embed v4 is global-only.
+- **Rerankers in region:** Amazon Rerank v1, Cohere Rerank v3.5.
+- **Services available:** Knowledge Bases, Guardrails, S3 Vectors, OpenSearch Serverless, Bedrock evaluation jobs.
+- **Not available with Canada-only routing:** DeepSeek, Qwen (not offered in Canadian regions), OpenAI and other Anthropic models (US/global routing only).
