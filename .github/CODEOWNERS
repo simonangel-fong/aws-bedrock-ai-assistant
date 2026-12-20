@@ -5,4 +5,4 @@
 /.github/ @simonangel-fong
 
 # CI role definitions (threat T-17).
-/terraform/envs/global/ @simonangel-fong
+/terraform/envs/platform/ @simonangel-fong
