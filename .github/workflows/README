@@ -2,7 +2,9 @@
 
 Pipeline: `terraform.yml`. Background: docs/ci-cd.md. Run from the repo root (bash), signed in to AWS and `gh`.
 
-## 1. Bootstrap the CI roles (first time only, local)
+## Assumption
+
+- create  CI roles 
 
 ```sh
 terraform -chdir=terraform/envs/global init -backend-config=backend.config
@@ -10,45 +12,61 @@ terraform -chdir=terraform/envs/global plan
 terraform -chdir=terraform/envs/global apply
 ```
 
-## 2. Repository variables
+---
+
+## Set Repository variables
 
 ```sh
-TF=terraform/envs/global
-gh variable set AWS_ACCOUNT_ID      --body "<aws-account-id>"
-gh variable set AWS_REGION          --body "ca-central-1"
-gh variable set AWS_PLAN_ROLE_ARN   --body "$(terraform -chdir=$TF output -raw gh_plan_role_arn)"
-gh variable set AWS_DEPLOY_ROLE_ARN --body "$(terraform -chdir=$TF output -raw gh_deploy_role_arn)"
-gh variable set AWS_GLOBAL_ROLE_ARN --body "$(terraform -chdir=$TF output -raw gh_global_role_arn)"
+AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+AWS_REGION=ca-central-1
+TF_GLOBAL=terraform/envs/global
+
+gh variable set AWS_ACCOUNT_ID      --body "$AWS_ACCOUNT_ID"
+gh variable set AWS_REGION          --body "$AWS_REGION"
+gh variable set AWS_PLAN_ROLE_ARN   --body "$(terraform -chdir=$TF_GLOBAL output -raw gh_plan_role_arn)"
+gh variable set AWS_DEPLOY_ROLE_ARN --body "$(terraform -chdir=$TF_GLOBAL output -raw gh_deploy_role_arn)"
+gh variable set AWS_GLOBAL_ROLE_ARN --body "$(terraform -chdir=$TF_GLOBAL output -raw gh_global_role_arn)"
+
 gh variable set TF_STATE_BUCKET     --body "<state-bucket>"
-gh variable set TF_STATE_REGION     --body "<state-bucket-region>"
+gh variable set TF_STATE_REGION     --body "$AWS_REGION"
 
 # confirm
 gh variable list
 ```
 
-## 3. Environments (master only; `global` needs approval)
+---
+
+## Set Environments
 
 ```sh
 REPO=simonangel-fong/aws-bedrock-ai-assistant
 ME=$(gh api user --jq .id)
 
-# dev: master only
+# create environment: dev
 gh api -X PUT repos/simonangel-fong/aws-bedrock-ai-assistant/environments/dev --input - <<'EOF'
 {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
 EOF
+
+# adds a rule: apply environment to master branch
 gh api -X POST repos/$REPO/environments/dev/deployment-branch-policies -f name=master -f type=branch
 
-# global: master only + required reviewer
+
+# create environment: global + required reviewer for approval
 gh api -X PUT repos/$REPO/environments/global --input - <<EOF
 {"reviewers": [{"type": "User", "id": $ME}],
  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
 EOF
+
+# create a rule: apply to master
 gh api -X POST repos/$REPO/environments/global/deployment-branch-policies -f name=master -f type=branch
 ```
 
-## 4. Branch protection on master
+## Set branch protection on master
+
+- No required approvals: a single maintainer can't approve their own PR.
 
 ```sh
+# create branch protection
 gh api -X PUT repos/$REPO/branches/master/protection --input - <<'EOF'
 {
   "required_status_checks": {"strict": true, "contexts": ["checks", "plan (dev)", "plan (global)"]},
@@ -61,14 +79,19 @@ gh api -X PUT repos/$REPO/branches/master/protection --input - <<'EOF'
 EOF
 ```
 
-No required approvals: a single maintainer can't approve their own PR.
+---
 
-## 5. Check: no AWS keys in GitHub
+## Check: no AWS keys in GitHub
 
 ```sh
 gh secret list
+# no secrets found
+
 gh secret list --env dev
+# no secrets found
+
 gh secret list --env global
+# no secrets found
 ```
 
 ## Daily use

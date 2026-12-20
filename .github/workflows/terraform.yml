@@ -65,148 +65,148 @@ jobs:
             echo "global=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # plan:
-  #   if: github.event_name == 'pull_request'
-  #   needs: checks
-  #   runs-on: ubuntu-latest
-  #   strategy:
-  #     fail-fast: false
-  #     matrix:
-  #       root: [dev, global]
-  #   permissions:
-  #     contents: read
-  #     id-token: write
-  #   defaults:
-  #     run:
-  #       shell: bash # -eo pipefail: a failed plan fails the step despite tee
-  #       working-directory: terraform/envs/${{ matrix.root }}
-  #   steps:
-  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #     - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-  #       with:
-  #         terraform_version: ${{ env.TF_VERSION }}
-  #         terraform_wrapper: false
-  #     - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-  #       with:
-  #         role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
-  #         aws-region: ${{ vars.AWS_REGION }}
-  #     - name: terraform init
-  #       run: >
-  #         terraform init -input=false
-  #         -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
-  #         -backend-config="region=${{ vars.TF_STATE_REGION }}"
-  #         -backend-config="key=aws-bedrock-ai-assistant/${{ matrix.root }}/terraform.tfstate"
-  #         -backend-config="encrypt=true"
-  #         -backend-config="use_lockfile=true"
-  #     # Read-only role: no state lock.
-  #     - name: terraform plan
-  #       run: |
-  #         terraform plan -input=false -lock=false -no-color | tee plan.txt
-  #         { echo "### terraform plan: ${{ matrix.root }}"; echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+  plan:
+    if: github.event_name == 'pull_request'
+    needs: checks
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [dev, global]
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash # -eo pipefail: a failed plan fails the step despite tee
+        working-directory: terraform/envs/${{ matrix.root }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: terraform init
+        run: >
+          terraform init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="region=${{ vars.TF_STATE_REGION }}"
+          -backend-config="key=aws-bedrock-ai-assistant/${{ matrix.root }}/terraform.tfstate"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+      # Read-only role: no state lock.
+      - name: terraform plan
+        run: |
+          terraform plan -input=false -lock=false -no-color | tee plan.txt
+          { echo "### terraform plan: ${{ matrix.root }}"; echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-  # apply-global:
-  #   if: github.event_name == 'push' && needs.checks.outputs.global_changed == 'true'
-  #   needs: checks
-  #   runs-on: ubuntu-latest
-  #   environment: global # master only, required reviewer
-  #   concurrency:
-  #     group: terraform-global
-  #     cancel-in-progress: false
-  #   permissions:
-  #     contents: read
-  #     id-token: write
-  #   defaults:
-  #     run:
-  #       working-directory: terraform/envs/global
-  #   steps:
-  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #     - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-  #       with:
-  #         terraform_version: ${{ env.TF_VERSION }}
-  #         terraform_wrapper: false
-  #     - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-  #       with:
-  #         role-to-assume: ${{ vars.AWS_GLOBAL_ROLE_ARN }}
-  #         aws-region: ${{ vars.AWS_REGION }}
-  #     - name: terraform init
-  #       run: >
-  #         terraform init -input=false
-  #         -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
-  #         -backend-config="region=${{ vars.TF_STATE_REGION }}"
-  #         -backend-config="key=aws-bedrock-ai-assistant/global/terraform.tfstate"
-  #         -backend-config="encrypt=true"
-  #         -backend-config="use_lockfile=true"
-  #     - run: terraform plan -input=false -out=tfplan
-  #     - run: terraform apply -input=false tfplan
+  apply-global:
+    if: github.event_name == 'push' && needs.checks.outputs.global_changed == 'true'
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: global # master only, required reviewer
+    concurrency:
+      group: terraform-global
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform/envs/global
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_GLOBAL_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: terraform init
+        run: >
+          terraform init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="region=${{ vars.TF_STATE_REGION }}"
+          -backend-config="key=aws-bedrock-ai-assistant/global/terraform.tfstate"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+      - run: terraform plan -input=false -out=tfplan
+      - run: terraform apply -input=false tfplan
 
-  # apply-dev:
-  #   # Runs after apply-global, or when apply-global was skipped (no global changes).
-  #   if: >
-  #     always() && github.event_name == 'push'
-  #     && needs.checks.result == 'success'
-  #     && (needs.apply-global.result == 'success' || needs.apply-global.result == 'skipped')
-  #   needs: [checks, apply-global]
-  #   runs-on: ubuntu-latest
-  #   environment: dev # master only
-  #   concurrency:
-  #     group: terraform-dev
-  #     cancel-in-progress: false
-  #   permissions:
-  #     contents: read
-  #     id-token: write
-  #   defaults:
-  #     run:
-  #       working-directory: terraform/envs/dev
-  #   steps:
-  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #     - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-  #       with:
-  #         terraform_version: ${{ env.TF_VERSION }}
-  #         terraform_wrapper: false
-  #     - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-  #       with:
-  #         role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-  #         aws-region: ${{ vars.AWS_REGION }}
-  #     - name: terraform init
-  #       run: >
-  #         terraform init -input=false
-  #         -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
-  #         -backend-config="region=${{ vars.TF_STATE_REGION }}"
-  #         -backend-config="key=aws-bedrock-ai-assistant/dev/terraform.tfstate"
-  #         -backend-config="encrypt=true"
-  #         -backend-config="use_lockfile=true"
-  #     - run: terraform plan -input=false -out=tfplan
-  #     - run: terraform apply -input=false tfplan
+  apply-dev:
+    # Runs after apply-global, or when apply-global was skipped (no global changes).
+    if: >
+      always() && github.event_name == 'push'
+      && needs.checks.result == 'success'
+      && (needs.apply-global.result == 'success' || needs.apply-global.result == 'skipped')
+    needs: [checks, apply-global]
+    runs-on: ubuntu-latest
+    environment: dev # master only
+    concurrency:
+      group: terraform-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform/envs/dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: terraform init
+        run: >
+          terraform init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="region=${{ vars.TF_STATE_REGION }}"
+          -backend-config="key=aws-bedrock-ai-assistant/dev/terraform.tfstate"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+      - run: terraform plan -input=false -out=tfplan
+      - run: terraform apply -input=false tfplan
 
-  # destroy-dev:
-  #   if: github.event_name == 'workflow_dispatch' && inputs.destroy_dev == 'destroy dev'
-  #   runs-on: ubuntu-latest
-  #   environment: dev
-  #   concurrency:
-  #     group: terraform-dev
-  #     cancel-in-progress: false
-  #   permissions:
-  #     contents: read
-  #     id-token: write
-  #   defaults:
-  #     run:
-  #       working-directory: terraform/envs/dev
-  #   steps:
-  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #     - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-  #       with:
-  #         terraform_version: ${{ env.TF_VERSION }}
-  #         terraform_wrapper: false
-  #     - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-  #       with:
-  #         role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-  #         aws-region: ${{ vars.AWS_REGION }}
-  #     - name: terraform init
-  #       run: >
-  #         terraform init -input=false
-  #         -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
-  #         -backend-config="region=${{ vars.TF_STATE_REGION }}"
-  #         -backend-config="key=aws-bedrock-ai-assistant/dev/terraform.tfstate"
-  #         -backend-config="encrypt=true"
-  #         -backend-config="use_lockfile=true"
-  #     - run: terraform destroy -input=false -auto-approve
+  destroy-dev:
+    if: github.event_name == 'workflow_dispatch' && inputs.destroy_dev == 'destroy dev'
+    runs-on: ubuntu-latest
+    environment: dev
+    concurrency:
+      group: terraform-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform/envs/dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: terraform init
+        run: >
+          terraform init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="region=${{ vars.TF_STATE_REGION }}"
+          -backend-config="key=aws-bedrock-ai-assistant/dev/terraform.tfstate"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+      - run: terraform destroy -input=false -auto-approve
