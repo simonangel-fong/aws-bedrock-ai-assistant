@@ -54,7 +54,7 @@ data "aws_iam_policy_document" "ci_trust" {
   }
 }
 
-# IAM role: ci 
+# IAM role: ci
 resource "aws_iam_role" "ci" {
   for_each = local.ci_roles
 

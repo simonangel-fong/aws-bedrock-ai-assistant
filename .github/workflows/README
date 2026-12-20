@@ -4,7 +4,7 @@ Pipeline: `terraform.yml`. Background: docs/ci-cd.md. Run from the repo root (ba
 
 ## Assumption
 
-- create  CI roles 
+- create  CI roles
 
 ```sh
 terraform -chdir=terraform/envs/global init -backend-config=backend.config
@@ -96,10 +96,16 @@ gh secret list --env global
 
 ## Daily use
 
+- PR
+
 ```sh
+gh pr create --base master --head ai-assistant --title "Create ci workflow" --body "add ci terraform workflow "
+
 gh run list --workflow terraform.yml                      # recent runs
 gh run watch                                              # follow the current run
 gh workflow run terraform.yml -f destroy_dev="destroy dev" # destroy dev
 ```
 
 Pending `apply-global` approvals: open the run in GitHub and choose "Review deployments".
+
+---
