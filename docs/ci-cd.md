@@ -209,10 +209,16 @@ git commit -m "debug cicd workflow"
 gh pr create --base master --head ai-assistant \
    --title "debug ci workflow" \
    --body "debug ci terraform workflow"
+```
 
+---
+
+### Action workflow run
+
+```sh
 gh run list --workflow cd-terraform-apply.yml             # recent runs
 gh run watch                                              # follow the current run
 
-gh workflow run cd-terraform-apply.yml                    # apply platform and dev
+gh workflow run ci-code-check.yml                    # apply platform and dev
 gh workflow run cd-terraform-destroy.yml -f destroy_dev="destroy dev" # destroy dev
 ```
