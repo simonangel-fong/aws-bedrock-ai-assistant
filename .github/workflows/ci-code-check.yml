@@ -1,4 +1,4 @@
-# Code quality checks. 
+# Code quality checks.
 name: ci-code-check
 
 on:
