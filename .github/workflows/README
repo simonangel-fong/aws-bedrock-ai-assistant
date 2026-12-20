@@ -1,0 +1,82 @@
+# CI/CD commands
+
+Pipeline: `terraform.yml`. Background: docs/ci-cd.md. Run from the repo root (bash), signed in to AWS and `gh`.
+
+## 1. Bootstrap the CI roles (first time only, local)
+
+```sh
+terraform -chdir=terraform/envs/global init -backend-config=backend.config
+terraform -chdir=terraform/envs/global plan
+terraform -chdir=terraform/envs/global apply
+```
+
+## 2. Repository variables
+
+```sh
+TF=terraform/envs/global
+gh variable set AWS_ACCOUNT_ID      --body "<aws-account-id>"
+gh variable set AWS_REGION          --body "ca-central-1"
+gh variable set AWS_PLAN_ROLE_ARN   --body "$(terraform -chdir=$TF output -raw gh_plan_role_arn)"
+gh variable set AWS_DEPLOY_ROLE_ARN --body "$(terraform -chdir=$TF output -raw gh_deploy_role_arn)"
+gh variable set AWS_GLOBAL_ROLE_ARN --body "$(terraform -chdir=$TF output -raw gh_global_role_arn)"
+gh variable set TF_STATE_BUCKET     --body "<state-bucket>"
+gh variable set TF_STATE_REGION     --body "<state-bucket-region>"
+
+# confirm
+gh variable list
+```
+
+## 3. Environments (master only; `global` needs approval)
+
+```sh
+REPO=simonangel-fong/aws-bedrock-ai-assistant
+ME=$(gh api user --jq .id)
+
+# dev: master only
+gh api -X PUT repos/simonangel-fong/aws-bedrock-ai-assistant/environments/dev --input - <<'EOF'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+EOF
+gh api -X POST repos/$REPO/environments/dev/deployment-branch-policies -f name=master -f type=branch
+
+# global: master only + required reviewer
+gh api -X PUT repos/$REPO/environments/global --input - <<EOF
+{"reviewers": [{"type": "User", "id": $ME}],
+ "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+EOF
+gh api -X POST repos/$REPO/environments/global/deployment-branch-policies -f name=master -f type=branch
+```
+
+## 4. Branch protection on master
+
+```sh
+gh api -X PUT repos/$REPO/branches/master/protection --input - <<'EOF'
+{
+  "required_status_checks": {"strict": true, "contexts": ["checks", "plan (dev)", "plan (global)"]},
+  "enforce_admins": true,
+  "required_pull_request_reviews": {"required_approving_review_count": 0},
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+EOF
+```
+
+No required approvals: a single maintainer can't approve their own PR.
+
+## 5. Check: no AWS keys in GitHub
+
+```sh
+gh secret list
+gh secret list --env dev
+gh secret list --env global
+```
+
+## Daily use
+
+```sh
+gh run list --workflow terraform.yml                      # recent runs
+gh run watch                                              # follow the current run
+gh workflow run terraform.yml -f destroy_dev="destroy dev" # destroy dev
+```
+
+Pending `apply-global` approvals: open the run in GitHub and choose "Review deployments".

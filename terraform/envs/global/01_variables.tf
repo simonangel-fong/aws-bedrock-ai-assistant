@@ -7,3 +7,8 @@ variable "allowed_account_ids" {
     error_message = "allowed_account_ids must contain at least one 12-digit AWS account ID."
   }
 }
+
+variable "state_bucket_name" {
+  description = "Name of the central Terraform state bucket. The CI roles get access to this project's keys in it."
+  type        = string
+}

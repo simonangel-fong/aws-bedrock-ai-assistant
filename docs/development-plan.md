@@ -40,12 +40,12 @@ One developer, phases in sequence. Estimates in working days, including tests an
 
 ### P0 Deployability (3 d)
 
-| Task                                                                                                                                                            | Days | Verified by                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--: | ------------------------------------------------------- |
-| Repo tooling: `.gitignore`, `.gitattributes`, CODEOWNERS                                                                                                        | 0.5  | Files committed                                         |
-| Terraform layout: `envs/global`, state in the central bucket                                                                                        | 0.5  | `init`/`plan` per root                                  |
-| Keyless CI/CD: CI roles (existing OIDC provider), `envs/dev`, pre-commit checks, `ci.yml`, `deploy.yml`, `destroy.yml`, GitHub environments, branch protection, CI/CD guide | 1.5  | Merge applies `dev`. Other branches can't deploy (T-17) |
-| M0 verification: destroy and re-apply `dev`                                                                                                                     | 0.5  | M0 evidence                                             |
+| Task                                                                                                                                                                 | Days | Verified by                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--: | ------------------------------------------------------- |
+| Repo tooling: `.gitignore`, `.gitattributes`, CODEOWNERS                                                                                                             | 0.5  | Files committed                                         |
+| Terraform layout: `envs/global`, state in the central bucket                                                                                                         | 0.5  | `init`/`plan` per root                                  |
+| Keyless CI/CD: CI roles (existing OIDC provider), `envs/dev`, pre-commit checks, one pipeline (`terraform.yml`), GitHub environments, branch protection, CI/CD guide | 1.5  | Merge applies `dev`. Other branches can't deploy (T-17) |
+| M0 verification: destroy and re-apply `dev`                                                                                                                          | 0.5  | M0 evidence                                             |
 
 ### P1 DevOps assistant (23 d)
 
