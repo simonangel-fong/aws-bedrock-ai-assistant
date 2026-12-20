@@ -184,12 +184,31 @@ EOF
 
 ---
 
+---
+
+## Git action
+
+### Commit
+
+```sh
+# pre-commit
+pre-commit run --all-files --show-diff-on-failure
+
+# commit
+git add .
+git commit -m "debug cicd workflow"
+```
+
+---
+
 ### Create PR
 
 - PR
 
 ```sh
-gh pr create --base master --head ai-assistant --title "Create ci workflow" --body "add ci terraform workflow "
+gh pr create --base master --head ai-assistant \
+   --title "debug ci workflow" \
+   --body "debug ci terraform workflow"
 
 gh run list --workflow cd-terraform-apply.yml             # recent runs
 gh run watch                                              # follow the current run
