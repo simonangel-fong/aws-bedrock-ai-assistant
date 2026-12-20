@@ -1,3 +1,8 @@
+# providers.tf
+
+# ##############################
+# Terraform version
+# ##############################
 terraform {
   required_version = "~> 1.15"
 
@@ -11,9 +16,11 @@ terraform {
   backend "s3" {}
 }
 
+# ##############################
+# Providers
+# ##############################
 provider "aws" {
-  region              = local.region
-  allowed_account_ids = var.allowed_account_ids
+  region = local.region
 
   default_tags {
     tags = local.default_tags
