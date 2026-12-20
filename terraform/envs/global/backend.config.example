@@ -1,0 +1,6 @@
+# Copy to backend.config (git-ignored) in this folder.
+bucket       = "<state-bucket>"
+key          = "aws-bedrock-ai-assistant/global/terraform.tfstate"
+region       = "<state-bucket-region>"
+encrypt      = true
+use_lockfile = true

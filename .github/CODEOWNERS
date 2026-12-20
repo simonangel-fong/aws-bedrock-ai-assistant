@@ -1,0 +1,8 @@
+# Default owner for everything.
+* @simonangel-fong
+
+# CI/CD and deploy trust (threat T-17).
+/.github/ @simonangel-fong
+
+# CI role definitions (threat T-17).
+/terraform/envs/global/ @simonangel-fong
