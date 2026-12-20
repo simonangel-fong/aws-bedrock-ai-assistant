@@ -197,6 +197,8 @@ pre-commit run --all-files --show-diff-on-failure
 # commit
 git add .
 git commit -m "debug cicd workflow"
+
+git push
 ```
 
 ---
@@ -216,9 +218,11 @@ gh pr create --base master --head ai-assistant \
 ### Action workflow run
 
 ```sh
+gh workflow run ci-code-check.yml
+
 gh run list --workflow cd-terraform-apply.yml             # recent runs
 gh run watch                                              # follow the current run
 
-gh workflow run ci-code-check.yml                    # apply platform and dev
+
 gh workflow run cd-terraform-destroy.yml -f destroy_dev="destroy dev" # destroy dev
 ```
