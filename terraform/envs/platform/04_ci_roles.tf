@@ -1,0 +1,208 @@
+# ci_roles.tf
+#
+# Roles assumed by GitHub Actions through the account's existing OIDC provider.
+#
+#   gh-platform  `platform` environment  platform state, manages gh-dev. Read-only on itself:
+#                                        changes to gh-platform are applied locally by an admin.
+#   gh-dev       `dev` environment       dev state (deploy permissions added when dev gets resources)
+#
+# Policies are named <role>-<policy>. gh-platform's permissions rely on that prefix.
+
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
+}
+
+locals {
+  account_id       = data.aws_caller_identity.current.account_id
+  state_bucket_arn = "arn:aws:s3:::${var.state_bucket_name}"
+
+  # root: folder in terraform/envs, also the GitHub environment and the state folder
+  ci_roles = {
+    gh-platform = { root = "platform", description = "Role to manage platform level resources for GitHub Actions." }
+    gh-dev      = { root = "dev", description = "Role to manage dev environment resources for GitHub Actions." }
+  }
+
+  role_name  = { for name, _ in local.ci_roles : name => "${local.project_name}-${name}" }
+  role_arn   = { for name, _ in local.ci_roles : name => "arn:aws:iam::${local.account_id}:role/${local.role_name[name]}" }
+  policy_arn = { for name, _ in local.ci_roles : name => "arn:aws:iam::${local.account_id}:policy/${local.role_name[name]}-*" }
+  state_key  = { for name, role in local.ci_roles : name => "${local.project_name}/${role.root}/terraform.tfstate" }
+}
+
+# ##############################
+# IAM: Trust policy
+# ##############################
+data "aws_iam_policy_document" "ci_trust" {
+  # loop each roles
+  for_each = local.ci_roles
+
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${local.github_sub_prefix}:environment:${each.value.root}"]
+    }
+  }
+}
+
+# ##############################
+# IAM Roles
+# ##############################
+resource "aws_iam_role" "ci" {
+  # loop roles
+  for_each = local.ci_roles
+
+  name                 = local.role_name[each.key]
+  description          = each.value.description
+  assume_role_policy   = data.aws_iam_policy_document.ci_trust[each.key].json
+  max_session_duration = 3600
+}
+
+# ##############################
+# IAM Policy: tf-remote-state
+# One per role, so gh-dev can't read or change platform state.
+# ##############################
+data "aws_iam_policy_document" "tf_remote_state" {
+  for_each = local.ci_roles
+
+  statement {
+    sid       = "ListState"
+    actions   = ["s3:ListBucket"]
+    resources = [local.state_bucket_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${local.project_name}/${each.value.root}/*"]
+    }
+  }
+
+  statement {
+    sid       = "ReadWriteState"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${local.state_bucket_arn}/${local.state_key[each.key]}"]
+  }
+
+  # Lock file (use_lockfile). Only the lock can be deleted, not the state.
+  statement {
+    sid       = "LockState"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${local.state_bucket_arn}/${local.state_key[each.key]}.tflock"]
+  }
+}
+
+resource "aws_iam_policy" "tf_remote_state" {
+  for_each = local.ci_roles
+
+  name        = "${local.role_name[each.key]}-tf-remote-state"
+  description = "Read and write the ${each.value.root} Terraform state in the remote bucket."
+  policy      = data.aws_iam_policy_document.tf_remote_state[each.key].json
+}
+
+resource "aws_iam_role_policy_attachment" "tf_remote_state" {
+  for_each = local.ci_roles
+
+  role       = aws_iam_role.ci[each.key].name
+  policy_arn = aws_iam_policy.tf_remote_state[each.key].arn
+}
+
+# ##############################
+# IAM Policy: platform-iam-mngt (gh-platform only)
+# ##############################
+data "aws_iam_policy_document" "platform_iam_mngt" {
+  # Refresh during plan, gh-platform itself included.
+  statement {
+    sid = "ReadCiRoles"
+    actions = [
+      "iam:GetRole",
+      "iam:GetRolePolicy",
+      "iam:ListRolePolicies",
+      "iam:ListAttachedRolePolicies",
+    ]
+    resources = values(local.role_arn)
+  }
+
+  statement {
+    sid       = "ReadCiPolicies"
+    actions   = ["iam:GetPolicy", "iam:GetPolicyVersion", "iam:ListPolicyVersions"]
+    resources = values(local.policy_arn)
+  }
+
+  statement {
+    sid = "ManageDevRole"
+    actions = [
+      "iam:CreateRole",
+      "iam:DeleteRole",
+      "iam:UpdateRole",
+      "iam:UpdateRoleDescription",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:TagRole",
+      "iam:UntagRole",
+      "iam:ListInstanceProfilesForRole",
+    ]
+    resources = [local.role_arn["gh-dev"]]
+  }
+
+  statement {
+    sid = "ManageDevPolicies"
+    actions = [
+      "iam:CreatePolicy",
+      "iam:DeletePolicy",
+      "iam:CreatePolicyVersion",
+      "iam:DeletePolicyVersion",
+      "iam:TagPolicy",
+      "iam:UntagPolicy",
+    ]
+    resources = [local.policy_arn["gh-dev"]]
+  }
+
+  # Only gh-dev's own policies: no AWS managed ones such as AdministratorAccess.
+  statement {
+    sid       = "AttachDevPolicies"
+    actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+    resources = [local.role_arn["gh-dev"]]
+
+    condition {
+      test     = "ArnLike"
+      variable = "iam:PolicyARN"
+      values   = [local.policy_arn["gh-dev"]]
+    }
+  }
+
+  statement {
+    sid       = "ReadOidcProvider"
+    actions   = ["iam:GetOpenIDConnectProvider"]
+    resources = [data.aws_iam_openid_connect_provider.github.arn]
+  }
+
+  statement {
+    sid       = "ListOidcProviders"
+    actions   = ["iam:ListOpenIDConnectProviders"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_policy" "platform_iam_mngt" {
+  name        = "${local.role_name["gh-platform"]}-iam-mngt"
+  description = "Manage the gh-dev role and its policies. Read-only on gh-platform."
+  policy      = data.aws_iam_policy_document.platform_iam_mngt.json
+}
+
+resource "aws_iam_role_policy_attachment" "platform_iam_mngt" {
+  role       = aws_iam_role.ci["gh-platform"].name
+  policy_arn = aws_iam_policy.platform_iam_mngt.arn
+}

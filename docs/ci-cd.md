@@ -1,46 +1,199 @@
-# CI/CD Guide
+# CI/CD
 
-GitHub Actions deploys Terraform with short-lived credentials from the account's GitHub OIDC provider. No AWS keys are stored in GitHub.
+## Pipelines
 
-## Pipeline
+### Code quality check
 
-One workflow, [`terraform.yml`](../.github/workflows/terraform.yml). Jobs run by event:
+Name: ci-code-check
+Trigger event:
+- pr on master
+- push on master
+- workflow_dispatch
+Permission: read
+Jobs:
+- checkout
+- pre-commit
+- terraform fmt
+- terraform validate
 
-| Event                       | Jobs                                                                                  | Role                     |
-| --------------------------- | ------------------------------------------------------------------------------------- | ------------------------ |
-| Pull request to `master`    | `checks` (pre-commit, `validate`) → `plan` for `dev` and `global` (job summary)       | `gh-plan`                |
-| Push to `master`            | `checks` → `apply-global` if `envs/global` changed (waits for approval) → `apply-dev` | `gh-global`, `gh-deploy` |
-| Manual, typed "destroy dev" | `destroy-dev`                                                                         | `gh-deploy`              |
+---
 
-Review the `global` plan in the pull request before approving `apply-global`.
+### Terraform apply
 
-## CI roles (`terraform/envs/global`)
+Name: cd-terraform-apply
+Trigger event:
+- push on master branch and terraform/: applies only the roots that changed
+- workflow_dispatch: applies both roots, for example after a failed or cancelled run
+Permission: contents read, id-token write (AWS OIDC)
+Concurrency:
+- cancel-in-progress: false
+Jobs:
+   changes:
+   - checkout
+   - check which roots changed (separate job, so it runs before the platform approval)
+   platform-level: if terraform/envs/platform changed, after approval
+   - checkout
+   - aws oidc platform-role
+   - terraform plan
+   - save plan artifact (text only: the repo is public)
+   - terraform apply
+   dev-env: if terraform/envs/dev or terraform/modules changed, and platform-level completed or skipped
+   - checkout
+   - aws oidc dev-role
+   - terraform plan
+   - save plan artifact (text only: the repo is public)
+   - terraform apply
 
-| Role        | Trusted token `sub`                      | Permissions                                                                          |
-| ----------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| `gh-plan`   | `repo:<owner>/<repo>:pull_request`       | Read `dev` and `global` state, CI role definitions, OIDC provider                    |
-| `gh-deploy` | `repo:<owner>/<repo>:environment:dev`    | Read and write `dev` state and lock. Deploy permissions added per phase              |
-| `gh-global` | `repo:<owner>/<repo>:environment:global` | Read and write `global` state. Manage `gh-plan` and `gh-deploy`. Read-only on itself |
+---
 
-`gh-global` can't change itself, so the pipeline can never widen its own permissions. Changes to `gh-global` are applied locally by an admin (break-glass). Because `gh-global` controls `gh-deploy`'s permissions, the `global` environment requires approval.
+### Terraform destroy
 
-## Setup
+Name: cd-terraform-destroy
+Trigger event:
+- workflow_dispatch, with typed confirmation `destroy dev`
+Permission: contents read, id-token write (AWS OIDC)
+Concurrency:
+- cancel-in-progress: false
+Jobs:
+   dev-env:
+   - checkout
+   - aws oidc dev-role
+   - terraform plan -destroy
+   - save plan artifact (text only: the repo is public)
+   - terraform apply (the saved destroy plan)
 
-1. **First apply of `envs/global`, locally** (bootstrap: `gh-global` can't create itself). See [terraform/README.md](../terraform/README.md). Note the three role ARN outputs.
-2. GitHub → Settings → Secrets and variables → Actions → **Variables**:
+---
 
-   | Variable              | Value                       |
-   | --------------------- | --------------------------- |
-   | `AWS_ACCOUNT_ID`      | Target AWS account ID       |
-   | `AWS_REGION`          | `ca-central-1`              |
-   | `AWS_PLAN_ROLE_ARN`   | Output `gh_plan_role_arn`   |
-   | `AWS_DEPLOY_ROLE_ARN` | Output `gh_deploy_role_arn` |
-   | `AWS_GLOBAL_ROLE_ARN` | Output `gh_global_role_arn` |
-   | `TF_STATE_BUCKET`     | Central state bucket name   |
-   | `TF_STATE_REGION`     | Central state bucket region |
+## AWS Role for GitHub pipelines
 
-3. GitHub → Settings → **Environments**:
-   - `dev`: deployment branches `master` only.
-   - `global`: deployment branches `master` only, required reviewer (yourself).
-4. GitHub → Settings → Branches → rule for **`master`**: require a pull request, require the `checks`, `plan (dev)` and `plan (global)` status checks, block force pushes. No required approval on PRs (a single maintainer can't approve their own PR).
-5. Confirm no AWS access keys exist in repository or environment secrets.
+| Role          | Description                                |
+| ------------- | ------------------------------------------ |
+| `gh-platform` | Role to apply resources at platform level  |
+| `gh-dev`      | Role to apply resources in dev environment |
+
+---
+
+## GitHub Setup
+
+### Environment
+
+| Environment | Description                                |
+| ----------- | ------------------------------------------ |
+| `platform`  | Environment for workflow at platform level |
+| `dev`       | Environment for workflow for dev           |
+
+- Setup command (gh cli)
+
+
+```sh
+REPO=simonangel-fong/aws-bedrock-ai-assistant
+ME=$(gh api user --jq .id)
+
+# ##############################
+# create environment: dev
+# ##############################
+gh api -X PUT repos/simonangel-fong/aws-bedrock-ai-assistant/environments/dev --input - <<'EOF'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+EOF
+
+# adds a rule: apply environment to master branch
+gh api -X POST repos/$REPO/environments/dev/deployment-branch-policies -f name=master -f type=branch
+
+# ##############################
+# create environment: platform + required reviewer for approval
+# ##############################
+gh api -X PUT repos/$REPO/environments/platform --input - <<EOF
+{"reviewers": [{"type": "User", "id": $ME}],
+ "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+EOF
+
+# create a rule: apply to master
+gh api -X POST repos/$REPO/environments/platform/deployment-branch-policies -f name=master -f type=branch
+```
+
+---
+
+### Variables & Secrets
+
+| Variable                | Value                         | Environment |
+| ----------------------- | ----------------------------- | ----------- |
+| `AWS_ACCOUNT_ID`        | Target AWS account ID         |             |
+| `AWS_REGION`            | `ca-central-1`                |             |
+| `TF_STATE_BUCKET`       | Central state bucket name     |             |
+| `TF_STATE_REGION`       | Central state bucket region   |             |
+| `AWS_ROLE_PLATFORM_ARN` | Output `gh_role_platform_arn` | `platform`  |
+| `AWS_ROLE_DEV_ARN`      | Output `gh_role_dev_arn`      | `dev`       |
+
+
+- Setup command (gh cli)
+
+```sh
+AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+AWS_REGION=ca-central-1
+TF_STATE_BUCKET=""
+TF_STATE_REGION=ca-central-1
+
+gh variable set AWS_ACCOUNT_ID      --body "$AWS_ACCOUNT_ID"
+gh variable set AWS_REGION          --body "$AWS_REGION"
+gh variable set TF_STATE_BUCKET     --body "$TF_STATE_BUCKET"
+gh variable set TF_STATE_REGION     --body "$TF_STATE_REGION"
+
+# env: platform
+TF_PLATFORM=terraform/envs/platform
+gh variable set AWS_ROLE_PLATFORM_ARN --env platform --body "$(terraform -chdir=$TF_PLATFORM output -raw gh_role_platform_arn)"
+
+# env: dev (this role is also an output of the platform root)
+gh variable set AWS_ROLE_DEV_ARN --env dev --body "$(terraform -chdir=$TF_PLATFORM output -raw gh_role_dev_arn)"
+
+# confirm
+gh variable list
+gh variable list --env dev
+gh variable list --env platform
+```
+
+- check secrets
+
+```sh
+gh secret list
+# no secrets found
+
+gh secret list --env dev
+# no secrets found
+
+gh secret list --env platform
+# no secrets found
+```
+
+---
+
+### Repo rules
+
+```sh
+# create branch protection
+gh api -X PUT repos/$REPO/branches/master/protection --input - <<'EOF'
+{
+  "required_status_checks": {"strict": true, "contexts": ["code-check"]},
+  "enforce_admins": true,
+  "required_pull_request_reviews": {"required_approving_review_count": 0},
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+EOF
+```
+
+---
+
+### Create PR
+
+- PR
+
+```sh
+gh pr create --base master --head ai-assistant --title "Create ci workflow" --body "add ci terraform workflow "
+
+gh run list --workflow cd-terraform-apply.yml             # recent runs
+gh run watch                                              # follow the current run
+
+gh workflow run cd-terraform-apply.yml                    # apply platform and dev
+gh workflow run cd-terraform-destroy.yml -f destroy_dev="destroy dev" # destroy dev
+```
