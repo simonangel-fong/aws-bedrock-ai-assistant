@@ -1,44 +1,38 @@
-# Terraform
+# Terraform - Platform level
 
-Infrastructure for the assistant. All resources in `ca-central-1`.
+---
+
+## IAM
+
+- IAM roles:
+  - gh-platform: role to manage platform level sources appled by terraform via GitHub
+  - gh-dev: role to manage dev environment sources appled by terraform via GitHub
+- Trust policy: each role can only be assumed from its own GitHub environment (`platform`, `dev`)
+- Stand-alone policy
+  - tf-remote-state: allow to write state to remote bucket. One per role, limited to that root's state
+  - platform-iam-mngt: allow to manage iam resource. gh-platform only: manages gh-dev and its policies, read-only on itself
+
+Changes to gh-platform itself are applied locally by an admin, before merging.
+
+---
 
 ## Layout
 
 ```
 terraform/envs/
-├── global/   # this repo's CI roles. Applied by the pipeline after approval; first apply local
+├── platform/   # this repo's CI roles. Applied by the pipeline after approval; first apply local
 └── dev/      # development environment. Applied by CI (docs/ci-cd.md)
 ```
+---
 
-Each root has `01_variables.tf`, `02_locals.tf`, `03_providers.tf` (versions, backend, provider) and two templates: `backend.config.example` and `terraform.tfvars.example`. `global` also has `04_ci_roles.tf` and `05_outputs.tf`.
-
-## State
-
-Stored in the central state bucket (not managed by this repo), one key per root:
-
-```
-aws-bedrock-ai-assistant/global/terraform.tfstate
-aws-bedrock-ai-assistant/dev/terraform.tfstate
-```
-
-Backend settings live in each root's `backend.config` locally, and in workflow `-backend-config` flags in CI. The `backend "s3" {}` block in code is empty.
-
-## Local use
-
-Prerequisites, in the root's folder:
-
-1. Copy `backend.config.example` to `backend.config` (git-ignored) and set the bucket and region.
-2. Copy `terraform.tfvars.example` to `terraform.tfvars` (git-ignored) and fill it in.
-3. Sign in with AWS credentials for that account. Never use long-lived keys.
+## Commands
 
 ```sh
-terraform -chdir=terraform/envs/global init -backend-config=backend.config
-terraform fmt -recursive terraform
-terraform -chdir=terraform/envs/global validate
-terraform -chdir=terraform/envs/global plan
-terraform -chdir=terraform/envs/global apply
+terraform -chdir=terraform/envs/platform init -backend-config=backend.config
+terraform -chdir=terraform/envs/platform fmt && terraform -chdir=terraform/envs/platform validate
+terraform -chdir=terraform/envs/platform plan
 
-terraform -chdir=terraform/envs/global output
+terraform -chdir=terraform/envs/platform apply --auto-approve
+
+terraform -chdir=terraform/envs/platform output
 ```
-
-Apply `global` locally only for the first apply (bootstrap) and for changes to `gh-global`. Otherwise both roots are applied by CI (docs/ci-cd.md).

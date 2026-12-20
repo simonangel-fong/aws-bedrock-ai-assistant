@@ -1,3 +1,0 @@
-# Copy to terraform.tfvars (git-ignored) in this folder.
-allowed_account_ids = ["<aws-account-id>"]
-state_bucket_name   = "<state-bucket>"
