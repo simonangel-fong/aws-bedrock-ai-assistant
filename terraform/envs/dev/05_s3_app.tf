@@ -1,6 +1,7 @@
 # s3_app.tf
 #
 #   runbooks/   knowledge base source, uploaded from sample-data/runbooks
+#   web/        UI, served by CloudFront
 
 data "aws_caller_identity" "current" {}
 
@@ -83,6 +84,23 @@ data "aws_iam_policy_document" "app_bucket" {
       test     = "Bool"
       variable = "aws:SecureTransport"
       values   = ["false"]
+    }
+  }
+
+  statement {
+    sid       = "AllowCloudFrontWeb"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.app.arn}/web/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [aws_cloudfront_distribution.web.arn]
     }
   }
 }

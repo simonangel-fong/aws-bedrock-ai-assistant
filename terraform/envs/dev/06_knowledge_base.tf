@@ -3,7 +3,7 @@
 # Runbook knowledge base: S3 runbooks/ -> Titan Text Embeddings V2 -> S3 Vectors.
 # Customer-managed type: managed knowledge bases aren't available in Canada.
 #
-# Terraform doesn't index the runbooks. Start an ingestion job after they change (docs/terraform.md).
+# Terraform doesn't index the runbooks. Start an ingestion job after they change (docs/phase-3.md).
 
 locals {
   embedding_model_arn  = "arn:aws:bedrock:${local.region}::foundation-model/amazon.titan-embed-text-v2:0"

@@ -35,5 +35,15 @@ output "web_client_id" {
 
 output "login_url" {
   description = "Base URL of the Cognito login pages"
-  value       = "https://${aws_cognito_user_pool_domain.main.domain}.auth.${local.region}.amazoncognito.com"
+  value       = local.login_url
+}
+
+output "api_url" {
+  description = "Chat API address"
+  value       = aws_api_gateway_stage.main.invoke_url
+}
+
+output "web_url" {
+  description = "Address of the assistant"
+  value       = local.web_url
 }

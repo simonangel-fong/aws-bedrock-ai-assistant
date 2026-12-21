@@ -39,3 +39,13 @@ terraform -chdir=terraform/envs/platform apply --auto-approve
 
 terraform -chdir=terraform/envs/platform output
 ```
+
+```sh
+terraform -chdir=terraform/envs/dev init -backend-config=backend.config
+terraform -chdir=terraform/envs/dev fmt && terraform -chdir=terraform/envs/dev validate
+terraform -chdir=terraform/envs/dev plan
+
+terraform -chdir=terraform/envs/dev apply --auto-approve
+
+terraform -chdir=terraform/envs/dev output
+```

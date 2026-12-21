@@ -35,8 +35,8 @@ Browser ──► CloudFront ──► S3 (UI)
 | T2  | Create knowledge base | runbooks searchable                          | Done   |
 | T3  | Create chat backend   | Lambda: answers with citations, chat history | Done   |
 | T4  | Create login          | Cognito user pool, `devops` group            | Done   |
-| T5  | Create API            | chat API, signed-in DevOps users only        |        |
-| T6  | Create UI             | login and chat pages                         |        |
+| T5  | Create API            | chat API, signed-in DevOps users only        | Done   |
+| T6  | Create UI             | login and chat pages                         | Done   |
 | T7  | Extend CI/CD          | deploy backend, UI and runbooks to `dev`     |        |
 | T8  | Test end to end       | feature works in `dev`                       |        |
 
@@ -60,13 +60,13 @@ aws bedrock-agent-runtime retrieve --knowledge-base-id "$KB" \
 
 ### T3 subtasks
 
-| #    | Subtask              | Goal                                            | Status |
-| ---- | -------------------- | ----------------------------------------------- | ------ |
-| T3.1 | Answer from runbooks | search, model call, citations; runs locally     | Done   |
-| T3.2 | Chat history         | DynamoDB table; follow-up questions             | Done   |
-| T3.3 | Lambda handler       | group check, input validation, errors, logs     | Done   |
-| T3.4 | Deploy to `dev`      | Lambda, IAM role, log group                     | Done   |
-| T3.5 | Test                 | unit tests; test-set questions against `dev`    | Done   |
+| #    | Subtask              | Goal                                         | Status |
+| ---- | -------------------- | -------------------------------------------- | ------ |
+| T3.1 | Answer from runbooks | search, model call, citations; runs locally  | Done   |
+| T3.2 | Chat history         | DynamoDB table; follow-up questions          | Done   |
+| T3.3 | Lambda handler       | group check, input validation, errors, logs  | Done   |
+| T3.4 | Deploy to `dev`      | Lambda, IAM role, log group                  | Done   |
+| T3.5 | Test                 | unit tests; test-set questions against `dev` | Done   |
 
 
 ```sh
@@ -103,10 +103,40 @@ aws cognito-idp admin-create-user --user-pool-id "$POOL" --username "$NAME" \
 aws cognito-idp admin-add-user-to-group --user-pool-id "$POOL" --username "$NAME" --group-name devops
 ```
 
-Print the login page address. The first login asks for a new password and an authenticator app:
+Print the address of the assistant. The first sign-in asks for a new password and an authenticator app:
 
 ```sh
-LOGIN=$(terraform -chdir=terraform/envs/dev output -raw login_url)
-CLIENT=$(terraform -chdir=terraform/envs/dev output -raw web_client_id)
-echo "$LOGIN/login?client_id=$CLIENT&response_type=code&scope=openid&redirect_uri=http://localhost:8080/"
+terraform -chdir=terraform/envs/dev output -raw web_url
+```
+
+---
+
+
+Chat with the API in `dev` from the terminal, as a user who has linked an authenticator app in the UI:
+
+```sh
+export API=$(terraform -chdir=terraform/envs/dev output -raw api_url)
+export POOL=$(terraform -chdir=terraform/envs/dev output -raw user_pool_id)
+export CLIENT=$(terraform -chdir=terraform/envs/dev output -raw web_client_id)
+uv run tests/live/chat_api.py demo-devops
+
+# without a token: 401
+curl -s -w '\n%{http_code}\n' "$API/chat" -d '{"message": "hi"}'
+# {"error": "Unauthorized"}
+# 401
+```
+
+- Link your authenticator app first (one time): sign in to the UI and scan the QR code.
+
+```sh
+terraform -chdir=terraform/envs/dev output -raw web_url
+```
+
+- Chat with the API:
+
+```sh
+export API=$(terraform -chdir=terraform/envs/dev output -raw api_url)
+export POOL=$(terraform -chdir=terraform/envs/dev output -raw user_pool_id)
+export CLIENT=$(terraform -chdir=terraform/envs/dev output -raw web_client_id)
+uv run tests/live/chat_api.py demo-devops
 ```

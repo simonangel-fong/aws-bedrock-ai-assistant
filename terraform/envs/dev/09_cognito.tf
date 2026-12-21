@@ -1,7 +1,7 @@
 # cognito.tf
 #
 # Login: Cognito managed login page, with an authenticator app (TOTP) as second factor.
-# Users are created by an admin (docs/terraform.md), not by Terraform: passwords would end up in the state.
+# Users are created by an admin (docs/phase-3.md), not by Terraform: passwords would end up in the state.
 
 resource "aws_cognito_user_pool" "main" {
   name                = local.name_prefix
@@ -58,8 +58,8 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid"]
   supported_identity_providers         = ["COGNITO"]
-  callback_urls                        = local.web_urls
-  logout_urls                          = local.web_urls
+  callback_urls                        = [local.web_url]
+  logout_urls                          = [local.web_url]
 
   # The admin flow needs AWS credentials. It is for automated tests, not for the UI.
   explicit_auth_flows           = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_ADMIN_USER_PASSWORD_AUTH"]
@@ -75,11 +75,6 @@ resource "aws_cognito_user_pool_client" "web" {
     id_token      = "minutes"
     refresh_token = "hours"
   }
-}
-
-locals {
-  # Local UI development. The CloudFront address is added with the UI.
-  web_urls = ["http://localhost:8080/"]
 }
 
 # ##############################
