@@ -1,4 +1,5 @@
 # Applies the Terraform roots: platform first, then dev.
+# The dev root also deploys the backend (app/), the UI (web/) and the runbooks (sample-data/runbooks/).
 #
 #   push to master   only the roots that changed
 #   manual           both roots, for example after a failed or cancelled run
@@ -7,7 +8,7 @@ name: cd-terraform-apply
 on:
   push:
     branches: [master]
-    paths: ["terraform/**"]
+    paths: ["terraform/**", "app/**", "web/**", "sample-data/runbooks/**"]
   workflow_dispatch:
 
 permissions:
@@ -41,7 +42,7 @@ jobs:
           else
             files=$(git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA")
             if grep -q '^terraform/envs/platform/' <<< "$files"; then platform=true; fi
-            if grep -qE '^terraform/(envs/dev|modules)/' <<< "$files"; then dev=true; fi
+            if grep -qE '^(terraform/(envs/dev|modules)|app|web|sample-data/runbooks)/' <<< "$files"; then dev=true; fi
           fi
           echo "platform=$platform" | tee -a "$GITHUB_OUTPUT"
           echo "dev=$dev" | tee -a "$GITHUB_OUTPUT"
@@ -149,3 +150,20 @@ jobs:
           retention-days: 30
       - name: terraform apply
         run: terraform apply -input=false tfplan
+      # Only new, changed and deleted runbooks are processed.
+      - name: index runbooks
+        run: |
+          kb=$(terraform output -raw knowledge_base_id)
+          ds=$(terraform output -raw knowledge_base_data_source_id)
+          job=$(aws bedrock-agent start-ingestion-job --knowledge-base-id "$kb" --data-source-id "$ds" \
+            --query ingestionJob.ingestionJobId --output text)
+          for _ in {1..60}; do
+            result=$(aws bedrock-agent get-ingestion-job --knowledge-base-id "$kb" --data-source-id "$ds" \
+              --ingestion-job-id "$job" --query ingestionJob --output json)
+            status=$(jq -r .status <<< "$result")
+            case "$status" in COMPLETE | FAILED | STOPPED) break ;; esac
+            sleep 5
+          done
+          jq '{status, statistics, failureReasons}' <<< "$result"
+          # A job can complete although some documents failed.
+          [ "$status" = COMPLETE ] && [ "$(jq .statistics.numberOfDocumentsFailed <<< "$result")" = 0 ]

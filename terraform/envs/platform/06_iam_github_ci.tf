@@ -4,7 +4,7 @@
 #
 #   gh-platform  `platform` environment  platform state, manages gh-dev. Read-only on itself:
 #                                        changes to gh-platform are applied locally by an admin.
-#   gh-dev       `dev` environment       dev state (deploy permissions added when dev gets resources)
+#   gh-dev       `dev` environment       dev state and dev resources (08_iam_dev_deploy.tf)
 #
 # gh-platform is also read-only on the evaluation roles (07_iam_model_eval.tf)
 # and the project bucket (05_s3_project.tf).

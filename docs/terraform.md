@@ -14,6 +14,9 @@
 - Stand-alone policy
   - tf-remote-state: allow to write state to remote bucket. One per role, limited to that root's state
   - platform-iam-mngt: allow to manage iam resource. gh-platform only: manages gh-dev and its policies, read-only on itself
+  - deploy, deploy-api, deploy-iam: allow to deploy the dev environment. gh-dev only: limited to the `dev` name prefix or tags
+- Permissions boundary
+  - gh-dev-boundary: upper limit for every role gh-dev creates. gh-dev can't change or remove it
 
 Changes to gh-platform itself and to the evaluation roles and project bucket are applied locally by an admin, before merging.
 

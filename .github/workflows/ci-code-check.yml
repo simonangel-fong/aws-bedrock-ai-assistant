@@ -39,3 +39,9 @@ jobs:
             terraform -chdir="$root" init -backend=false -input=false
             terraform -chdir="$root" validate
           done
+
+      - name: python lint
+        run: uvx ruff@0.17.8 check --line-length 100 app tests
+
+      - name: unit tests
+        run: uvx --with "boto3>=1.40,<2" pytest@9.2.0 -q tests/unit
