@@ -57,3 +57,28 @@ aws bedrock-agent-runtime retrieve --knowledge-base-id "$KB" \
   --retrieval-query '{"text":"The portal returns 502 after a deploy"}' \
   --query 'retrievalResults[].[score, location.s3Location.uri]' --output text
 ```
+
+### T3 subtasks
+
+| #    | Subtask              | Goal                                            | Status |
+| ---- | -------------------- | ----------------------------------------------- | ------ |
+| T3.1 | Answer from runbooks | search, model call, citations; runs locally     | Done   |
+| T3.2 | Chat history         | DynamoDB table; follow-up questions             | Done   |
+| T3.3 | Lambda handler       | group check, input validation, errors, logs     |        |
+| T3.4 | Deploy to `dev`      | Lambda, IAM role, log group                     |        |
+| T3.5 | Test                 | unit tests; test-set questions against `dev`    |        |
+
+
+```sh
+export KNOWLEDGE_BASE_ID=$(terraform -chdir=terraform/envs/dev output -raw knowledge_base_id)
+uv run app/chat/ask.py "the website is throwing bad gateway since we shipped"
+```
+
+- Chat history
+
+```sh
+export KNOWLEDGE_BASE_ID=$(terraform -chdir=terraform/envs/dev output -raw knowledge_base_id)
+export CHAT_TABLE=$(terraform -chdir=terraform/envs/dev output -raw chat_table_name)
+uv run app/chat/ask.py --session demo "terraform is locked"
+uv run app/chat/ask.py --session demo "who do I escalate to?"
+```

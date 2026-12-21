@@ -12,3 +12,8 @@ output "knowledge_base_data_source_id" {
   description = "Runbook data source, used to start an ingestion job"
   value       = aws_bedrockagent_data_source.runbooks.data_source_id
 }
+
+output "chat_table_name" {
+  description = "Chat history table"
+  value       = aws_dynamodb_table.chat.name
+}
