@@ -184,8 +184,6 @@ EOF
 
 ---
 
----
-
 ## Git action
 
 ### Commit
@@ -220,8 +218,12 @@ gh pr create --base master --head ai-assistant \
 ```sh
 gh workflow run ci-code-check.yml
 
-gh run list --workflow cd-terraform-apply.yml             # recent runs
-gh run watch                                              # follow the current run
+gh run list --workflow="ci-code-check.yml"
+# STATUS  TITLE                      WORKFLOW       BRANCH                EVENT              ID           ELAPSED  AGE
+# ✓       ci-code-check              ci-code-check  master                workflow_dispatch  50674384977  1m17s    about 1 minute ago
+
+
+gh run watch 50674384977
 
 
 gh workflow run cd-terraform-destroy.yml -f destroy_dev="destroy dev" # destroy dev
