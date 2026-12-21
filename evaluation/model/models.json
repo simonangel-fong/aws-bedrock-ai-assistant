@@ -1,0 +1,10 @@
+{
+  "judge": "global.openai.gpt-5.5",
+  "maxTokens": 2048,
+  "models": {
+    "claude-sonnet-5-5": { "modelId": "ca.anthropic.claude-sonnet-5-5" },
+    "claude-haiku-5-5": { "modelId": "ca.anthropic.claude-haiku-5-5" },
+    "nova-lite": { "modelId": "ca.amazon.nova-lite-v1:0", "temperature": 0 },
+    "mistral-large": { "modelId": "mistral.mistral-large-2402-v1:0", "temperature": 0 }
+  }
+}
