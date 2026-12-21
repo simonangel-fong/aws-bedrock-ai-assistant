@@ -15,7 +15,7 @@
     ],
     "evaluatorModelConfig": {
       "bedrockEvaluatorModels": [
-        {"modelIdentifier": "mistral.mistral-large-2402-v1:0"}
+        {"modelIdentifier": "openai.gpt-5.5"}
       ]
     }
   }

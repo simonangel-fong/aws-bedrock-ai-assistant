@@ -252,8 +252,8 @@ git push
 
 ```sh
 gh pr create --base master --head ai-assistant \
-   --title "debug ci workflow" \
-   --body "debug ci terraform workflow"
+   --title "debug model eval workflow" \
+   --body "debug model eval workflow"
 ```
 
 ---

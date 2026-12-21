@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DevOps Assistant</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>DevOps Assistant</h1>
+      <nav id="account" hidden>
+        <span id="username"></span>
+        <button id="new-chat" type="button">New chat</button>
+        <button id="sign-out" type="button">Sign out</button>
+      </nav>
+    </header>
+
+    <main id="welcome" hidden>
+      <h2>Troubleshoot with your runbooks</h2>
+      <p>Ask about an incident and get steps from the internal runbooks, with sources.</p>
+      <p id="sign-in-error" class="error" role="alert" hidden></p>
+      <button id="sign-in" class="primary" type="button">Sign in</button>
+    </main>
+
+    <main id="chat" hidden>
+      <div id="messages" role="log" aria-label="Conversation"></div>
+      <section id="examples" aria-label="Example questions">
+        <p>What's going on? For example:</p>
+        <button type="button">The portal returns 502 since the last deploy</button>
+        <button type="button">Terraform state is locked</button>
+        <button type="button">Database is out of connections</button>
+      </section>
+      <form id="ask">
+        <p id="ask-error" class="error" role="alert" hidden></p>
+        <label for="question">Your question</label>
+        <textarea id="question" rows="3" maxlength="10000" required
+          placeholder="Describe the problem, or paste an error"></textarea>
+        <div class="row">
+          <small>Don't enter patient information.</small>
+          <button id="send" class="primary" type="submit">Send</button>
+        </div>
+      </form>
+    </main>
+
+    <noscript>This page needs JavaScript.</noscript>
+  </body>
+</html>

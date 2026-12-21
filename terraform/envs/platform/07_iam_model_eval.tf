@@ -7,7 +7,8 @@
 #
 # Both roles are limited to the evaluation/ folder of the project bucket (05_s3_project.tf).
 #
-# The judge runs outside Canada, so only bedrock-eval can call it. gh-eval is limited to Canada routes.
+# Both roles can use any Bedrock model while the evaluation is in development.
+# TODO: limit them to the candidates (Canada routes) and the judge before any real data is used.
 
 locals {
   eval_folder_arn = "${local.project_bucket_arn}/evaluation"
@@ -19,34 +20,13 @@ locals {
   eval_role_arn   = { for key, name in local.eval_role_name : key => "arn:aws:iam::${local.account_id}:role/${name}" }
   eval_policy_arn = { for key, name in local.eval_role_name : key => "arn:aws:iam::${local.account_id}:policy/${name}" }
 
-  # Candidates on a "ca." inference profile
-  eval_profile_models = [
-    "anthropic.claude-sonnet-5-5",
-    "anthropic.claude-haiku-5-5",
-    "amazon.nova-lite-v1:0",
+  eval_job_arn = "arn:aws:bedrock:${local.region}:${local.account_id}:evaluation-job/*"
+
+  # Any model, directly or through an inference profile
+  eval_model_arns = [
+    "arn:aws:bedrock:*::foundation-model/*",
+    "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/*",
   ]
-  # Candidates on demand in ca-central-1
-  eval_on_demand_models = ["mistral.mistral-large-2402-v1:0"]
-  # Regions a "ca." profile can route to
-  eval_canada_regions = ["ca-central-1", "ca-west-1"]
-
-  eval_judge_model = "openai.gpt-5.5"
-
-  inference_profile_arn = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile"
-  eval_job_arn          = "arn:aws:bedrock:${local.region}:${local.account_id}:evaluation-job/*"
-
-  eval_profile_arns = [for m in local.eval_profile_models : "${local.inference_profile_arn}/ca.${m}"]
-  eval_profile_model_arns = [
-    for pair in setproduct(local.eval_canada_regions, local.eval_profile_models) :
-    "arn:aws:bedrock:${pair[0]}::foundation-model/${pair[1]}"
-  ]
-  eval_on_demand_arns = [for m in local.eval_on_demand_models : "arn:aws:bedrock:${local.region}::foundation-model/${m}"]
-
-  eval_judge_profile_arn = "${local.inference_profile_arn}/global.${local.eval_judge_model}"
-  eval_judge_model_arns = {
-    regional = "arn:aws:bedrock:${local.region}::foundation-model/${local.eval_judge_model}"
-    global   = "arn:aws:bedrock:::foundation-model/${local.eval_judge_model}"
-  }
 }
 
 # ##############################
@@ -104,32 +84,19 @@ data "aws_iam_policy_document" "bedrock_eval_trust" {
 # ##############################
 data "aws_iam_policy_document" "gh_eval" {
   statement {
-    sid       = "InvokeCandidates"
-    actions   = ["bedrock:InvokeModel"]
-    resources = concat(local.eval_profile_arns, local.eval_on_demand_arns)
-  }
-
-  # Models behind the "ca." profiles, only when called through the profile
-  statement {
-    sid       = "InvokeCandidatesThroughProfile"
-    actions   = ["bedrock:InvokeModel"]
-    resources = local.eval_profile_model_arns
-
-    condition {
-      test     = "StringEquals"
-      variable = "bedrock:InferenceProfileArn"
-      values   = local.eval_profile_arns
-    }
+    sid       = "UseModels"
+    actions   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:GetInferenceProfile"]
+    resources = local.eval_model_arns
   }
 
   statement {
-    sid       = "CreateJudgeJobs"
+    sid       = "CreateEvalJobs"
     actions   = ["bedrock:CreateEvaluationJob"]
-    resources = [local.eval_job_arn, local.eval_judge_profile_arn, local.eval_judge_model_arns.regional]
+    resources = concat([local.eval_job_arn], local.eval_model_arns)
   }
 
   statement {
-    sid       = "ManageJudgeJobs"
+    sid       = "ManageEvalJobs"
     actions   = ["bedrock:GetEvaluationJob", "bedrock:StopEvaluationJob"]
     resources = [local.eval_job_arn]
   }
@@ -176,29 +143,15 @@ data "aws_iam_policy_document" "gh_eval" {
 # ##############################
 data "aws_iam_policy_document" "bedrock_eval" {
   statement {
-    sid       = "InvokeJudgeProfile"
-    actions   = ["bedrock:InvokeModel"]
-    resources = [local.eval_judge_profile_arn]
-  }
-
-  # Models behind the global profile, only when called through the profile
-  statement {
-    sid       = "InvokeJudgeThroughProfile"
-    actions   = ["bedrock:InvokeModel"]
-    resources = values(local.eval_judge_model_arns)
-
-    condition {
-      test     = "StringEquals"
-      variable = "bedrock:InferenceProfileArn"
-      values   = [local.eval_judge_profile_arn]
-    }
-  }
-
-  # Listed by AWS as required for judge jobs
-  statement {
-    sid       = "JudgeBatchJobs"
-    actions   = ["bedrock:CreateModelInvocationJob", "bedrock:StopModelInvocationJob"]
-    resources = concat([local.eval_judge_profile_arn], values(local.eval_judge_model_arns))
+    sid = "UseModels"
+    actions = [
+      "bedrock:InvokeModel",
+      "bedrock:InvokeModelWithResponseStream",
+      "bedrock:GetInferenceProfile",
+      "bedrock:CreateModelInvocationJob",
+      "bedrock:StopModelInvocationJob",
+    ]
+    resources = local.eval_model_arns
   }
 
   statement {
