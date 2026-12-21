@@ -20,8 +20,8 @@
 | --- | ---------------------------------------- | ------------------------------------------ | ------ |
 | T1  | Shortlist model candidates               | 4 candidates; access enabled               | Done   |
 | T2  | Define selection criteria                | gates, weights, judge; before any run      | Done   |
-| T3  | Create test dataset                      | test dataset                               |        |
-| T4  | Create IAM roles and S3 bucket           | eval role, Bedrock service role, bucket    |        |
+| T3  | Create test dataset                      | test dataset                               | Done   |
+| T4  | Create IAM roles and S3 bucket           | eval role, Bedrock service role, bucket    | Done   |
 | T5  | Create evaluation job with AWS CLI       | eval job for one model                     |        |
 | T6  | Create eval workflow with GitHub Actions | eval workflow for all models               |        |
 | T7  | Publish model eval report                | scores, latency, cost; preliminary ranking |        |

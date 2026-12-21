@@ -1,10 +1,13 @@
-# ci_roles.tf
+# iam_github_ci.tf
 #
 # Roles assumed by GitHub Actions through the account's existing OIDC provider.
 #
 #   gh-platform  `platform` environment  platform state, manages gh-dev. Read-only on itself:
 #                                        changes to gh-platform are applied locally by an admin.
 #   gh-dev       `dev` environment       dev state (deploy permissions added when dev gets resources)
+#
+# gh-platform is also read-only on the evaluation roles (07_iam_model_eval.tf)
+# and the project bucket (05_s3_project.tf).
 #
 # Policies are named <role>-<policy>. gh-platform's permissions rely on that prefix.
 
@@ -133,13 +136,28 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
       "iam:ListRolePolicies",
       "iam:ListAttachedRolePolicies",
     ]
-    resources = values(local.role_arn)
+    resources = concat(values(local.role_arn), values(local.eval_role_arn))
   }
 
   statement {
     sid       = "ReadCiPolicies"
     actions   = ["iam:GetPolicy", "iam:GetPolicyVersion", "iam:ListPolicyVersions"]
-    resources = values(local.policy_arn)
+    resources = concat(values(local.policy_arn), values(local.eval_policy_arn))
+  }
+
+  # Refresh the project bucket. Read-only: configuration, not objects.
+  statement {
+    sid = "ReadAppBucket"
+    actions = [
+      "s3:GetAccelerateConfiguration",
+      "s3:GetBucket*",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration",
+      "s3:ListBucket",
+      "s3:ListTagsForResource",
+    ]
+    resources = [local.project_bucket_arn]
   }
 
   statement {
