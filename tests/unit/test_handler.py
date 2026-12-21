@@ -1,0 +1,169 @@
+import base64
+import json
+import logging
+import sys
+import uuid
+from pathlib import Path
+
+import pytest
+from botocore.exceptions import ClientError, ReadTimeoutError
+
+sys.path.insert(0, str(Path(__file__).parents[2] / "app" / "chat"))
+
+import handler
+
+SESSION = str(uuid.uuid4())
+SECRET = "secret-question-text"
+RESULT = {
+    "answer": "secret-answer-text [RB-001]",
+    "citations": [{"id": "RB-001", "title": "T"}],
+    "notice": None,
+    "truncated": False,
+    "usage": {"inputTokens": 1, "outputTokens": 2},
+}
+
+
+class FakeAssistant:
+    error = None
+
+    def answer(self, question, history):
+        self.question, self.history = question, history
+        if self.error:
+            raise self.error
+        return RESULT
+
+
+class FakeHistory:
+    save_error = None
+
+    def __init__(self):
+        self.loaded, self.saved = [], []
+
+    def load(self, user_id, session_id):
+        self.loaded.append((user_id, session_id))
+        return []
+
+    def save(self, *args):
+        if self.save_error:
+            raise self.save_error
+        self.saved.append(args)
+
+
+@pytest.fixture
+def fakes(monkeypatch):
+    pair = FakeAssistant(), FakeHistory()
+    monkeypatch.setattr(handler, "services", lambda: pair)
+    return pair
+
+
+def call(body=None, groups="devops", sub="user-1", **event):
+    claims = {k: v for k, v in {"sub": sub, "cognito:groups": groups}.items() if v}
+    body = {"message": SECRET} if body is None else body
+    event = {
+        "requestContext": {"requestId": "r1", "authorizer": {"claims": claims}},
+        "body": body if isinstance(body, str) else json.dumps(body),
+        **event,
+    }
+    response = handler.lambda_handler(event, None)
+    return response["statusCode"], json.loads(response["body"]), response["headers"]
+
+
+def client_error(code):
+    return ClientError({"Error": {"Code": code, "Message": SECRET}}, "Converse")
+
+
+def test_new_chat_gets_a_session_and_is_saved(fakes):
+    status, body, headers = call()
+    assert status == 200
+    assert handler.is_uuid(body["session_id"])
+    assert set(body) == {"session_id", "answer", "citations", "notice", "truncated"}
+    assert headers["Cache-Control"] == "no-store"
+    assert fakes[1].saved == [("user-1", body["session_id"], SECRET, RESULT)]
+
+
+def test_existing_session_is_loaded_for_the_token_user(fakes):
+    status, body, _ = call({"message": "Q", "session_id": SESSION, "user_id": "user-2"})
+    assert (status, body["session_id"]) == (200, SESSION)
+    assert fakes[1].loaded == [("user-1", SESSION)]
+
+
+@pytest.mark.parametrize("groups", ["devops", "clinician,devops"])
+def test_devops_group_is_allowed(fakes, groups):
+    assert call(groups=groups)[0] == 200
+
+
+@pytest.mark.parametrize("groups", [None, "clinician", "devops-readonly", "not devops"])
+def test_other_groups_are_refused(fakes, groups):
+    assert call(groups=groups)[0] == 403
+    assert fakes[1].loaded == []
+
+
+@pytest.mark.parametrize("context", [None, {}, {"authorizer": None}, {"authorizer": {}}])
+def test_no_identity_is_refused(fakes, context):
+    assert call(requestContext=context)[0] == 401
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "not json",
+        "[]",
+        {},
+        {"message": "  "},
+        {"message": 5},
+        {"message": "x" * (handler.MAX_MESSAGE_CHARS + 1)},
+        {"message": "Q", "session_id": "abc"},
+        {"message": "Q", "session_id": SESSION + "\n"},
+        {"message": "Q", "session_id": 1},
+    ],
+)
+def test_invalid_input_is_refused(fakes, body):
+    status, response, _ = call(body)
+    assert status == 422
+    assert response["error"]
+
+
+def test_base64_body(fakes):
+    encoded = base64.b64encode(json.dumps({"message": "Q"}).encode()).decode()
+    assert call(encoded, isBase64Encoded=True)[0] == 200
+    assert call("%%%", isBase64Encoded=True)[0] == 422
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (ReadTimeoutError(endpoint_url="x"), 504),
+        (client_error("ThrottlingException"), 503),
+        (client_error("AccessDeniedException"), 500),
+        (RuntimeError(SECRET), 500),
+    ],
+)
+def test_failures_are_reported_without_details(fakes, caplog, error, status):
+    fakes[0].error = error
+    with caplog.at_level(logging.INFO):
+        code, body, _ = call()
+    assert code == status
+    assert set(body) == {"error"}
+    assert SECRET not in json.dumps(body) + caplog.text
+    assert fakes[1].saved == []
+
+
+def test_answer_is_returned_when_saving_fails(fakes, caplog):
+    fakes[1].save_error = client_error("AccessDeniedException")
+    with caplog.at_level(logging.INFO):
+        assert call()[0] == 200
+    assert "history not saved" in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_logs_have_metadata_but_no_chat_text(fakes, caplog):
+    with caplog.at_level(logging.INFO):
+        call()
+    log = json.loads(caplog.records[-1].message)
+    assert log["status"] == 200
+    assert log["user_id"] == "user-1"
+    assert log["citations"] == ["RB-001"]
+    assert log["outputTokens"] == 2
+    assert SECRET not in caplog.text
+    assert "secret-answer-text" not in caplog.text

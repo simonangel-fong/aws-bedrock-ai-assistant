@@ -64,8 +64,8 @@ aws bedrock-agent-runtime retrieve --knowledge-base-id "$KB" \
 | ---- | -------------------- | ----------------------------------------------- | ------ |
 | T3.1 | Answer from runbooks | search, model call, citations; runs locally     | Done   |
 | T3.2 | Chat history         | DynamoDB table; follow-up questions             | Done   |
-| T3.3 | Lambda handler       | group check, input validation, errors, logs     |        |
-| T3.4 | Deploy to `dev`      | Lambda, IAM role, log group                     |        |
+| T3.3 | Lambda handler       | group check, input validation, errors, logs     | Done   |
+| T3.4 | Deploy to `dev`      | Lambda, IAM role, log group                     | Done   |
 | T3.5 | Test                 | unit tests; test-set questions against `dev`    |        |
 
 

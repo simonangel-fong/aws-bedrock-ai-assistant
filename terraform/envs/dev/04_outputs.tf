@@ -17,3 +17,8 @@ output "chat_table_name" {
   description = "Chat history table"
   value       = aws_dynamodb_table.chat.name
 }
+
+output "chat_function_name" {
+  description = "Chat Lambda"
+  value       = aws_lambda_function.chat.function_name
+}
