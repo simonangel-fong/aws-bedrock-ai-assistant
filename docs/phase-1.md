@@ -148,7 +148,8 @@ export AWS_REGION=ca-central-1
 BUCKET=$(terraform -chdir=terraform/envs/platform output -raw app_bucket_name)
 ROLE=$(terraform -chdir=terraform/envs/platform output -raw bedrock_role_eval_arn)
 MODEL_TARGET=ca.amazon.nova-lite-v1:0
-MODEL_JUDGE=mistral.mistral-large-2402-v1:0
+# MODEL_JUDGE=mistral.mistral-large-2402-v1:0
+MODEL_JUDGE=openai.gpt-5.5
 
 # ##############################
 # Upload the questions
@@ -218,7 +219,7 @@ aws s3 cp "s3://$BUCKET/evaluation/output/" /tmp/evaluation/ --recursive
 
 ---
 
-### Evaluation workflow with GitHub Actions
+### Evaluation workflow with GitHub Actions(onhold)
 
 Workflow `eval-model` (manual) compares all candidates in one run. Setup: [CI/CD](ci-cd.md#github-setup).
 
@@ -242,4 +243,4 @@ gh workflow run eval-model.yml
 gh run list --workflow=eval-model.yml
 ```
 
-> The manual job above ran with Mistral Large as the judge. The IAM roles in Terraform now allow only GPT-5.5 as the judge, and only for saved answers.
+> The first manual job ran with Mistral Large as the judge. During development, the IAM roles can use any Bedrock model.

@@ -8,7 +8,7 @@
   - `gh-platform`: role to manage platform level sources appled by terraform via GitHub
   - `gh-dev`: role to manage dev environment sources appled by terraform via GitHub
   - `gh-eval`: role to run the model evaluation workflow via GitHub (`eval` environment)
-  - `bedrock-eval`: service role for Bedrock evaluation jobs. The only role that can call the judge model
+  - `bedrock-eval`: service role for Bedrock evaluation jobs. Can use any Bedrock model during development
 - Trust policy:
   - each GitHub role can only be assumed from its own GitHub environment (`platform`, `dev`, `eval`)
 - Stand-alone policy
