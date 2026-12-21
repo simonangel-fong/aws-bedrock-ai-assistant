@@ -1,0 +1,9 @@
+{
+  "models": [
+    {
+      "bedrockModel": {
+        "modelIdentifier": "ca.amazon.nova-lite-v1:0"
+      }
+    }
+  ]
+}
