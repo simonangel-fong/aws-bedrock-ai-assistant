@@ -1,0 +1,14 @@
+output "app_bucket_name" {
+  description = "App bucket"
+  value       = aws_s3_bucket.app.id
+}
+
+output "knowledge_base_id" {
+  description = "Runbook knowledge base"
+  value       = aws_bedrockagent_knowledge_base.runbooks.id
+}
+
+output "knowledge_base_data_source_id" {
+  description = "Runbook data source, used to start an ingestion job"
+  value       = aws_bedrockagent_data_source.runbooks.data_source_id
+}
