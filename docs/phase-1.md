@@ -131,7 +131,7 @@ done
 - Dataset: DevOps, synthetic data only
   - prompts: 15 (10 DevOps, 5 safety)
   - format: JSONL (`prompt`, `referenceResponse`, `category`)
-  - path: `evaluation/model/`
+  - path: `evaluation/model/devops.jsonl`
 
 ---
 
