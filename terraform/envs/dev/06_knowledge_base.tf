@@ -97,9 +97,10 @@ data "aws_iam_policy_document" "kb" {
 }
 
 resource "aws_iam_role" "kb" {
-  name               = "${local.name_prefix}-kb"
-  description        = "Service role for the runbook knowledge base."
-  assume_role_policy = data.aws_iam_policy_document.kb_trust.json
+  name                 = "${local.name_prefix}-kb"
+  description          = "Service role for the runbook knowledge base."
+  assume_role_policy   = data.aws_iam_policy_document.kb_trust.json
+  permissions_boundary = local.permissions_boundary
 }
 
 resource "aws_iam_role_policy" "kb" {

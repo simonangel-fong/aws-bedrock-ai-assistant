@@ -84,9 +84,10 @@ data "aws_iam_policy_document" "chat" {
 }
 
 resource "aws_iam_role" "chat" {
-  name               = local.chat_name
-  description        = "Execution role for the chat Lambda."
-  assume_role_policy = data.aws_iam_policy_document.chat_trust.json
+  name                 = local.chat_name
+  description          = "Execution role for the chat Lambda."
+  assume_role_policy   = data.aws_iam_policy_document.chat_trust.json
+  permissions_boundary = local.permissions_boundary
 }
 
 resource "aws_iam_role_policy" "chat" {

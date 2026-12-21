@@ -15,6 +15,8 @@ Jobs:
 - pre-commit
 - terraform fmt
 - terraform validate
+- python lint
+- unit tests
 
 ---
 
@@ -22,7 +24,7 @@ Jobs:
 
 Name: cd-terraform-apply
 Trigger event:
-- push on master branch and terraform/: applies only the roots that changed
+- push on master branch and terraform/, app/, web/ or sample-data/runbooks/: applies only the roots that changed
 - workflow_dispatch: applies both roots, for example after a failed or cancelled run
 Permission: contents read, id-token write (AWS OIDC)
 Concurrency:
@@ -37,12 +39,13 @@ Jobs:
    - terraform plan
    - save plan artifact (text only: the repo is public)
    - terraform apply
-   dev-env: if terraform/envs/dev or terraform/modules changed, and platform-level completed or skipped
+   dev-env: if terraform/envs/dev, terraform/modules, app/, web/ or sample-data/runbooks/ changed, and platform-level completed or skipped
    - checkout
    - aws oidc dev-role
    - terraform plan
    - save plan artifact (text only: the repo is public)
-   - terraform apply
+   - terraform apply (includes the backend, the UI and the runbooks)
+   - index runbooks in the knowledge base
 
 ---
 
