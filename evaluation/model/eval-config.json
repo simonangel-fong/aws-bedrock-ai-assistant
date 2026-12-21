@@ -1,0 +1,22 @@
+{
+  "automated": {
+    "datasetMetricConfigs": [
+      {
+        "taskType": "General",
+        "dataset":{
+          "name": "devops",
+          "datasetLocation": {
+            "s3Uri": "s3://aws-bedrock-ai-assistant-099139718958/evaluation/input/devops.jsonl"
+          }
+        },
+      "metricNames": [
+        "Builtin.Correctness","Builtin.Completeness"]
+      }
+    ],
+    "evaluatorModelConfig": {
+      "bedrockEvaluatorModels": [
+        {"modelIdentifier": "mistral.mistral-large-2402-v1:0"}
+      ]
+    }
+  }
+}

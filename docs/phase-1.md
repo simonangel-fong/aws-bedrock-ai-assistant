@@ -137,7 +137,109 @@ done
 
 ## Evaluation
 
-- Flow: call each model -> save responses, latency and tokens -> Bedrock judge job -> report
-- Runs: 3 per prompt; one judge job per model
-- Trigger: manual (`workflow_dispatch`)
-- Judge: GPT-5.5, synthetic data only (runs outside Canada)
+One Bedrock job per model: the model answers the 15 questions, the judge scores the answers, and the results are saved to S3.
+
+### Run evaluation job
+
+- **Judge model:** Mistral Large 24.02, runs in Canada
+
+```sh
+export AWS_REGION=ca-central-1
+BUCKET=$(terraform -chdir=terraform/envs/platform output -raw app_bucket_name)
+ROLE=$(terraform -chdir=terraform/envs/platform output -raw bedrock_role_eval_arn)
+MODEL_TARGET=ca.amazon.nova-lite-v1:0
+MODEL_JUDGE=mistral.mistral-large-2402-v1:0
+
+# ##############################
+# Upload the questions
+# ##############################
+aws s3 cp evaluation/model/devops.jsonl "s3://$BUCKET/evaluation/input/"
+# upload: evaluation/model/devops.jsonl to s3://aws-bedrock-ai-assistant-099139718958/evaluation/input/devops.jsonl
+
+# ##############################
+# Evaluation job
+# ##############################
+# inference config
+cat > evaluation/model/inference-config.json << EOF
+{
+  "models": [
+    {
+      "bedrockModel": {
+        "modelIdentifier": "$MODEL_TARGET"
+      }
+    }
+  ]
+}
+EOF
+
+# evaluation config
+cat > evaluation/model/eval-config.json << EOF
+{
+  "automated": {
+    "datasetMetricConfigs": [
+      {
+        "taskType": "General",
+        "dataset":{
+          "name": "devops",
+          "datasetLocation": {
+            "s3Uri": "s3://$BUCKET/evaluation/input/devops.jsonl"
+          }
+        },
+      "metricNames": [
+        "Builtin.Correctness","Builtin.Completeness"]
+      }
+    ],
+    "evaluatorModelConfig": {
+      "bedrockEvaluatorModels": [
+        {"modelIdentifier": "$MODEL_JUDGE"}
+      ]
+    }
+  }
+}
+EOF
+
+# Start the job
+JOB=$(aws bedrock create-evaluation-job \
+  --job-name "eval-nova-lite-$(date +%Y%m%d-%H%M%S)"  \
+  --role-arn "$ROLE"  \
+  --application-type ModelEvaluation  \
+  --inference-config file://evaluation/model/inference-config.json   \
+  --evaluation-config file://evaluation/model/eval-config.json   \
+  --output-data-config "s3Uri=s3://$BUCKET/evaluation/output/"  \
+  --query jobArn --output text)
+
+# ##############################
+# Check the status, then download the results
+# ##############################
+aws bedrock get-evaluation-job --job-identifier "$JOB" --query '[status,failureMessages]'
+
+aws s3 cp "s3://$BUCKET/evaluation/output/" /tmp/evaluation/ --recursive
+```
+
+---
+
+### Evaluation workflow with GitHub Actions
+
+Workflow `eval-model` (manual) compares all candidates in one run. Setup: [CI/CD](ci-cd.md#github-setup).
+
+For each model, in parallel:
+
+1. Ask the test questions with the same system prompt, 3 times each. Save answers, latency and tokens.
+2. The judge, GPT-5.5, scores the saved answers in a Bedrock evaluation job.
+
+Then one summary table: quality, p95 latency and tokens per model. Cost, safety marks and the ranking are part of T7.
+
+- Settings: `evaluation/model/models.json` (models, judge, max tokens). Claude 5.5 models don't accept a temperature, so they use their default.
+- Results: run summary, plus the artifacts `eval-summary-*` and `eval-<model>-*`
+
+```sh
+# quick test: one model, each question once
+gh workflow run eval-model.yml -f model=nova-lite -f runs=1
+
+# full run
+gh workflow run eval-model.yml
+
+gh run list --workflow=eval-model.yml
+```
+
+> The manual job above ran with Mistral Large as the judge. The IAM roles in Terraform now allow only GPT-5.5 as the judge, and only for saved answers.

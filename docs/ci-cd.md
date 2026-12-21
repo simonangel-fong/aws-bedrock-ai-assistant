@@ -64,12 +64,36 @@ Jobs:
 
 ---
 
+### Model evaluation
+
+Name: eval-model
+Trigger event:
+- workflow_dispatch, with the model (default all) and the number of runs (default 3)
+Permission: contents read, id-token write (AWS OIDC)
+Concurrency:
+- cancel-in-progress: false
+Jobs:
+   prepare:
+   - list the models
+   evaluate: one job per model
+   - checkout
+   - aws oidc eval-role
+   - ask the model the test questions
+   - judge the answers (Bedrock evaluation job)
+   - save results artifact (synthetic data only: the repo is public)
+   summary: also runs if a model failed
+   - compare the models in one table
+   - save summary artifact
+
+---
+
 ## AWS Role for GitHub pipelines
 
 | Role          | Description                                |
 | ------------- | ------------------------------------------ |
 | `gh-platform` | Role to apply resources at platform level  |
 | `gh-dev`      | Role to apply resources in dev environment |
+| `gh-eval`     | Role to run the model evaluation           |
 
 ---
 
@@ -81,6 +105,7 @@ Jobs:
 | ----------- | ------------------------------------------ |
 | `platform`  | Environment for workflow at platform level |
 | `dev`       | Environment for workflow for dev           |
+| `eval`      | Environment for model evaluation           |
 
 - Setup command (gh cli)
 
@@ -109,6 +134,17 @@ EOF
 
 # create a rule: apply to master
 gh api -X POST repos/$REPO/environments/platform/deployment-branch-policies -f name=master -f type=branch
+
+# ##############################
+# create environment: eval
+# Before the first run: GitHub would create it without the master rule.
+# ##############################
+gh api -X PUT repos/$REPO/environments/eval --input - <<'EOF'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+EOF
+
+# create a rule: apply to master
+gh api -X POST repos/$REPO/environments/eval/deployment-branch-policies -f name=master -f type=branch
 ```
 
 ---
@@ -123,6 +159,9 @@ gh api -X POST repos/$REPO/environments/platform/deployment-branch-policies -f n
 | `TF_STATE_REGION`       | Central state bucket region   |             |
 | `AWS_ROLE_PLATFORM_ARN` | Output `gh_role_platform_arn` | `platform`  |
 | `AWS_ROLE_DEV_ARN`      | Output `gh_role_dev_arn`      | `dev`       |
+| `AWS_ROLE_EVAL_ARN`     | Output `gh_role_eval_arn`     | `eval`      |
+| `BEDROCK_ROLE_EVAL_ARN` | Output `bedrock_role_eval_arn` | `eval`      |
+| `PROJECT_BUCKET`        | Output `app_bucket_name`      | `eval`      |
 
 
 - Setup command (gh cli)
@@ -145,8 +184,14 @@ gh variable set AWS_ROLE_PLATFORM_ARN --env platform --body "$(terraform -chdir=
 # env: dev (this role is also an output of the platform root)
 gh variable set AWS_ROLE_DEV_ARN --env dev --body "$(terraform -chdir=$TF_PLATFORM output -raw gh_role_dev_arn)"
 
+# env: eval
+gh variable set AWS_ROLE_EVAL_ARN     --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw gh_role_eval_arn)"
+gh variable set BEDROCK_ROLE_EVAL_ARN --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw bedrock_role_eval_arn)"
+gh variable set PROJECT_BUCKET        --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw app_bucket_name)"
+
 # confirm
 gh variable list
+gh variable list --env eval
 gh variable list --env dev
 gh variable list --env platform
 ```
