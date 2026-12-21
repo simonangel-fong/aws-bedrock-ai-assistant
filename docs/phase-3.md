@@ -33,8 +33,8 @@ Browser ──► CloudFront ──► S3 (UI)
 | --- | --------------------- | -------------------------------------------- | ------ |
 | T1  | Create runbooks       | sample runbooks                              | Done   |
 | T2  | Create knowledge base | runbooks searchable                          | Done   |
-| T3  | Create chat backend   | Lambda: answers with citations, chat history |        |
-| T4  | Create login          | Cognito user pool, `devops` group            |        |
+| T3  | Create chat backend   | Lambda: answers with citations, chat history | Done   |
+| T4  | Create login          | Cognito user pool, `devops` group            | Done   |
 | T5  | Create API            | chat API, signed-in DevOps users only        |        |
 | T6  | Create UI             | login and chat pages                         |        |
 | T7  | Extend CI/CD          | deploy backend, UI and runbooks to `dev`     |        |
@@ -66,7 +66,7 @@ aws bedrock-agent-runtime retrieve --knowledge-base-id "$KB" \
 | T3.2 | Chat history         | DynamoDB table; follow-up questions             | Done   |
 | T3.3 | Lambda handler       | group check, input validation, errors, logs     | Done   |
 | T3.4 | Deploy to `dev`      | Lambda, IAM role, log group                     | Done   |
-| T3.5 | Test                 | unit tests; test-set questions against `dev`    |        |
+| T3.5 | Test                 | unit tests; test-set questions against `dev`    | Done   |
 
 
 ```sh
@@ -81,4 +81,32 @@ export KNOWLEDGE_BASE_ID=$(terraform -chdir=terraform/envs/dev output -raw knowl
 export CHAT_TABLE=$(terraform -chdir=terraform/envs/dev output -raw chat_table_name)
 uv run app/chat/ask.py --session demo "terraform is locked"
 uv run app/chat/ask.py --session demo "who do I escalate to?"
+```
+
+```sh
+export CHAT_FUNCTION=$(terraform -chdir=terraform/envs/dev output -raw chat_function_name)
+export CHAT_TABLE=$(terraform -chdir=terraform/envs/dev output -raw chat_table_name)
+uv run tests/live/check_chat.py --out /tmp/answers.md
+```
+
+
+Create a DevOps user in `dev` (14+ characters, with upper and lower case, a number and a symbol):
+
+```sh
+export AWS_REGION=ca-central-1
+POOL=$(terraform -chdir=terraform/envs/dev output -raw user_pool_id)
+NAME=demo-devops
+
+read -rsp "Temporary password: " TEMP_PASSWORD
+aws cognito-idp admin-create-user --user-pool-id "$POOL" --username "$NAME" \
+  --temporary-password "$TEMP_PASSWORD" --message-action SUPPRESS
+aws cognito-idp admin-add-user-to-group --user-pool-id "$POOL" --username "$NAME" --group-name devops
+```
+
+Print the login page address. The first login asks for a new password and an authenticator app:
+
+```sh
+LOGIN=$(terraform -chdir=terraform/envs/dev output -raw login_url)
+CLIENT=$(terraform -chdir=terraform/envs/dev output -raw web_client_id)
+echo "$LOGIN/login?client_id=$CLIENT&response_type=code&scope=openid&redirect_uri=http://localhost:8080/"
 ```
