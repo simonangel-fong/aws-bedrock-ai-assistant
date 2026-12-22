@@ -1,7 +1,4 @@
 # s3_project.tf
-#
-#   evaluation/input/    model responses to judge
-#   evaluation/output/   judge results and reports
 
 locals {
   project_bucket_name = "${local.project_name}-${local.account_id}"

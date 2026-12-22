@@ -1,9 +1,4 @@
 # api.tf
-#
-# Chat API: POST /chat, for signed-in users. The Lambda checks the group.
-# Send the Cognito ID token in the Authorization header.
-#
-# No CORS: the UI and the API will share one CloudFront address.
 
 resource "aws_api_gateway_rest_api" "main" {
   # checkov:skip=CKV_AWS_237:Brief downtime is fine in dev if the API is replaced
@@ -54,7 +49,6 @@ resource "aws_lambda_permission" "api" {
   source_arn    = "${aws_api_gateway_rest_api.main.execution_arn}/*/POST/chat"
 }
 
-# Errors raised by API Gateway itself, in the same format as the Lambda: {"error": "..."}
 resource "aws_api_gateway_gateway_response" "error" {
   for_each = toset(["DEFAULT_4XX", "DEFAULT_5XX"])
 
@@ -76,8 +70,6 @@ resource "aws_api_gateway_gateway_response" "error" {
 resource "aws_api_gateway_deployment" "main" {
   rest_api_id = aws_api_gateway_rest_api.main.id
 
-  # A deployment is a snapshot: make a new one whenever the API changes.
-  # Only settings from this file: whole resources include values that change after they are created.
   triggers = {
     redeploy = sha1(jsonencode([
       aws_api_gateway_authorizer.cognito.id,
@@ -92,7 +84,6 @@ resource "aws_api_gateway_deployment" "main" {
     ]))
   }
 
-  # References above don't cover every setting, so wait for all of them.
   depends_on = [
     aws_api_gateway_integration.chat,
     aws_api_gateway_gateway_response.error,
@@ -115,7 +106,6 @@ resource "aws_api_gateway_stage" "main" {
   stage_name    = "api"
 }
 
-# Shared by all users. Protects the model quota and the cost.
 resource "aws_api_gateway_method_settings" "all" {
   # checkov:skip=CKV_AWS_225:Chat answers must not be cached
   # checkov:skip=CKV_AWS_308:Chat answers must not be cached

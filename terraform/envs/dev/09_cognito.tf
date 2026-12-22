@@ -1,13 +1,10 @@
 # cognito.tf
-#
-# Login: Cognito managed login page, with an authenticator app (TOTP) as second factor.
-# Users are created by an admin (docs/phase-3.md), not by Terraform: passwords would end up in the state.
 
 resource "aws_cognito_user_pool" "main" {
   name                = local.name_prefix
-  user_pool_tier      = "ESSENTIALS" # needed for the managed login page
+  user_pool_tier      = "ESSENTIALS"
   mfa_configuration   = "ON"
-  deletion_protection = "INACTIVE" # dev is destroyable
+  deletion_protection = "INACTIVE"
 
   software_token_mfa_configuration {
     enabled = true
@@ -21,7 +18,6 @@ resource "aws_cognito_user_pool" "main" {
     allow_admin_create_user_only = true
   }
 
-  # No email or phone is collected, so an admin resets forgotten passwords.
   account_recovery_setting {
     recovery_mechanism {
       name     = "admin_only"
@@ -39,7 +35,6 @@ resource "aws_cognito_user_pool" "main" {
   }
 }
 
-# The chat backend only accepts users in this group.
 resource "aws_cognito_user_group" "devops" {
   name         = "devops"
   description  = "Can use the DevOps assistant."
@@ -47,7 +42,7 @@ resource "aws_cognito_user_group" "devops" {
 }
 
 # ##############################
-# Web client: authorization code + PKCE, no secret (runs in the browser)
+# Web client
 # ##############################
 resource "aws_cognito_user_pool_client" "web" {
   name            = "web"
@@ -61,7 +56,6 @@ resource "aws_cognito_user_pool_client" "web" {
   callback_urls                        = [local.web_url]
   logout_urls                          = [local.web_url]
 
-  # The admin flow needs AWS credentials. It is for automated tests, not for the UI.
   explicit_auth_flows           = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_ADMIN_USER_PASSWORD_AUTH"]
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
@@ -81,7 +75,6 @@ resource "aws_cognito_user_pool_client" "web" {
 # Login page
 # ##############################
 resource "aws_cognito_user_pool_domain" "main" {
-  # Cognito refuses domains that contain "aws".
   domain                = trimprefix(local.name_prefix, "aws-")
   user_pool_id          = aws_cognito_user_pool.main.id
   managed_login_version = 2

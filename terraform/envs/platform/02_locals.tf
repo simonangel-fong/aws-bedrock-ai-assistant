@@ -14,8 +14,6 @@ locals {
   }
 
   # ##############################
-  # GitHub OIDC
-  # OIDC subject prefix issued by GitHub for this repo: repo:<owner>@<owner_id>/<repo>@<repo_id>
   # ##############################
   github_repository = "simonangel-fong/aws-bedrock-ai-assistant"
   github_owner      = split("/", local.github_repository)[0]

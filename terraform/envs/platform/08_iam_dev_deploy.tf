@@ -12,10 +12,9 @@ locals {
 }
 
 # ##############################
-# Guardrails: shared by the deploy policy and the boundary
+# Guardrails
 # ##############################
 data "aws_iam_policy_document" "dev_guardrails" {
-  # Without this, a resource of another project could be changed or tagged as this project.
   statement {
     sid       = "DenyOtherProjects"
     effect    = "Deny"
@@ -35,7 +34,6 @@ data "aws_iam_policy_document" "dev_guardrails" {
     }
   }
 
-  # Buckets have no reliable tag check: limit by name. Also keeps out the project bucket and platform state.
   statement {
     sid     = "DenyOtherBuckets"
     effect  = "Deny"
@@ -47,7 +45,6 @@ data "aws_iam_policy_document" "dev_guardrails" {
     ])
   }
 
-  # One per account and region: managed by the platform root.
   statement {
     sid    = "DenyModelLoggingSettings"
     effect = "Deny"
@@ -59,13 +56,19 @@ data "aws_iam_policy_document" "dev_guardrails" {
   }
 
   statement {
+    sid         = "DenyLogKey"
+    effect      = "Deny"
+    not_actions = ["kms:Describe*", "kms:Get*", "kms:List*"]
+    resources   = [aws_kms_key.logs.arn]
+  }
+
+  statement {
     sid       = "DenyApiGatewayAccountSettings"
     effect    = "Deny"
     actions   = ["apigateway:PATCH"]
     resources = ["arn:aws:apigateway:*::/account"]
   }
 
-  # Data residency: models are only called in Canada.
   statement {
     sid       = "DenyModelsOutsideCanada"
     effect    = "Deny"
@@ -109,8 +112,6 @@ data "aws_iam_policy_document" "dev_deploy_iam" {
     resources = [local.dev_role_arn, local.dev_policy_arn, "arn:aws:iam::aws:policy/*"]
   }
 
-  # A role can only be created or given permissions while the boundary is on it.
-  # There is no permission to remove the boundary.
   statement {
     sid = "WriteRolesWithBoundary"
     actions = [
@@ -152,7 +153,6 @@ data "aws_iam_policy_document" "dev_deploy_iam" {
     resources = [local.dev_role_arn]
   }
 
-  # Some services create their own role the first time they are used.
   statement {
     sid       = "ServiceLinkedRoles"
     actions   = ["iam:CreateServiceLinkedRole"]
@@ -179,7 +179,7 @@ resource "aws_iam_role_policy_attachment" "dev_deploy" {
 }
 
 # ##############################
-# Permissions boundary: the most a role created by gh-dev can ever do
+# Permissions boundary
 # ##############################
 data "aws_iam_policy_document" "dev_boundary" {
   # checkov:skip=CKV_AWS_356:Broad on purpose for dev, limited by the guardrails

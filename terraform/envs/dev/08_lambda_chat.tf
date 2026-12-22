@@ -1,18 +1,14 @@
 # lambda_chat.tf
-#
-# Chat backend: app/chat, invoked by API Gateway. Outside the VPC: no patient data.
 
 locals {
   chat_name     = "${local.name_prefix}-chat"
   chat_dir      = "${path.root}/../../../app/chat"
   chat_model_id = "ca.anthropic.claude-haiku-5-5"
 
-  # The "ca." profile sends requests to these regions only.
   chat_model_regions = ["ca-central-1", "ca-west-1"]
   chat_profile_arn   = "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/${local.chat_model_id}"
 }
 
-# ask.py is left out: it is for local testing.
 data "archive_file" "chat" {
   type        = "zip"
   output_path = "${path.root}/.terraform/chat.zip"
@@ -48,7 +44,6 @@ data "aws_iam_policy_document" "chat" {
     resources = [local.chat_profile_arn]
   }
 
-  # Only through the profile, so the model can't be called directly.
   statement {
     sid     = "InvokeModelInCanada"
     actions = ["bedrock:InvokeModel"]
@@ -124,7 +119,7 @@ resource "aws_lambda_function" "chat" {
   source_code_hash = data.archive_file.chat.output_base64sha256
 
   memory_size = 512
-  timeout     = 28 # API Gateway stops waiting after 29 s
+  timeout     = 28
 
   environment {
     variables = {

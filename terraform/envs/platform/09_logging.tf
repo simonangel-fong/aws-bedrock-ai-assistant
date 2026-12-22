@@ -1,0 +1,207 @@
+# logging.tf
+
+locals {
+  log_retention_days = 60
+
+  log_bucket_name = "${local.project_name}-logs-${local.account_id}"
+  log_bucket_arn  = "arn:aws:s3:::${local.log_bucket_name}"
+}
+
+# ##############################
+# KMS key
+# ##############################
+# IAM policy: KMS key
+data "aws_iam_policy_document" "log_key" {
+  # checkov:skip=CKV_AWS_109:Key policy: "*" is this key, admin stays with the account
+  # checkov:skip=CKV_AWS_111:Key policy: "*" is this key, admin stays with the account
+  # checkov:skip=CKV_AWS_356:Key policy: "*" is this key
+
+  statement {
+    sid       = "AccountAdmin"
+    actions   = ["kms:*"]
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${local.account_id}:root"]
+    }
+  }
+
+  statement {
+    sid       = "BedrockWritesLogs"
+    actions   = ["kms:GenerateDataKey"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["bedrock.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:bedrock:${local.region}:${local.account_id}:*"]
+    }
+  }
+
+  statement {
+    sid = "CloudWatchLogsEncrypts"
+    actions = [
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:ReEncrypt*",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey",
+    ]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["logs.${local.region}.amazonaws.com"]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "kms:EncryptionContext:aws:logs:arn"
+      values   = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:*"]
+    }
+  }
+}
+
+# KMS key
+resource "aws_kms_key" "logs" {
+  description             = "Encrypts the ${local.project_name} logs."
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  policy                  = data.aws_iam_policy_document.log_key.json
+}
+
+resource "aws_kms_alias" "logs" {
+  name          = "alias/${local.project_name}-logs"
+  target_key_id = aws_kms_key.logs.key_id
+}
+
+# ##############################
+# S3 bucket: Log
+# ##############################
+resource "aws_s3_bucket" "logs" {
+  # checkov:skip=CKV_AWS_18:This is the log bucket. Access to it is covered by the audit trail
+  # checkov:skip=CKV_AWS_144:Replication not needed, logs stay in ca-central-1
+  # checkov:skip=CKV2_AWS_62:No event consumers
+  bucket = local.log_bucket_name
+}
+
+resource "aws_s3_bucket_ownership_controls" "logs" {
+  bucket = aws_s3_bucket.logs.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "logs" {
+  bucket = aws_s3_bucket.logs.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "logs" {
+  bucket = aws_s3_bucket.logs.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+# ##############################
+# S3 bucket security
+# ##############################
+# Encryption
+resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
+  bucket = aws_s3_bucket.logs.id
+
+  rule {
+    bucket_key_enabled = true
+
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.logs.arn # using kms key
+    }
+  }
+}
+
+# HTTPS policy
+data "aws_iam_policy_document" "log_bucket" {
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [local.log_bucket_arn, "${local.log_bucket_arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "logs" {
+  bucket = aws_s3_bucket.logs.id
+  policy = data.aws_iam_policy_document.log_bucket.json
+
+  depends_on = [aws_s3_bucket_public_access_block.logs]
+}
+
+# ##############################
+# S3 bucket lifecycle
+# ##############################
+resource "aws_s3_bucket_lifecycle_configuration" "logs" {
+  bucket = aws_s3_bucket.logs.id
+
+  rule {
+    id     = "retention"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 7
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+
+    expiration {
+      days = local.log_retention_days
+    }
+  }
+
+  rule {
+    id     = "delete-markers"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.logs]
+}

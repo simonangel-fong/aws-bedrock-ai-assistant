@@ -25,3 +25,11 @@
 | T7  | Test end to end    | logged and blocked prompts in `dev`       |        |
 
 ---
+
+## T1 - Log storage
+
+- Platform root (`09_logging.tf`): invocation logging is an account setting; logs outlive `dev`.
+- KMS key: Bedrock and CloudWatch Logs can use it; `dev` roles can't decrypt or delete it.
+- S3 bucket: versioned, no `force_destroy`; outside the `dev` bucket prefix.
+- Retention: 60 days. No Standard-IA: log files are small, IA bills each as 128 KB minimum.
+- Applied locally by an admin: `gh-platform` can't create buckets or keys.

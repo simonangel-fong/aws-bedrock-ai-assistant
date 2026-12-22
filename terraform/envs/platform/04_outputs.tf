@@ -22,3 +22,13 @@ output "project_bucket_name" {
   description = "Project bucket"
   value       = aws_s3_bucket.project.id
 }
+
+output "log_bucket_name" {
+  description = "Log bucket: model inputs and responses"
+  value       = aws_s3_bucket.logs.id
+}
+
+output "log_key_arn" {
+  description = "KMS key for the project's logs"
+  value       = aws_kms_key.logs.arn
+}

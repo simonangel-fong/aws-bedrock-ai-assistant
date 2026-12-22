@@ -5,7 +5,6 @@ variable "state_bucket_name" {
   type        = string
 }
 
-# GitHub IDs
 variable "github_owner_id" {
   description = "Numeric GitHub ID of the repository owner."
   type        = string
@@ -17,7 +16,6 @@ variable "github_owner_id" {
   }
 }
 
-# GitHub repo id
 variable "github_repo_id" {
   description = "Numeric GitHub ID of the repository."
   type        = string

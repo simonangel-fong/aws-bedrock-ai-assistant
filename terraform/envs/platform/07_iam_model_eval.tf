@@ -1,14 +1,4 @@
 # iam_model_eval.tf
-#
-# Model evaluation. Synthetic data only.
-#
-#   gh-eval        `eval` environment  calls the candidates, saves responses, starts judge jobs
-#   bedrock-eval   Bedrock service     runs the judge jobs: reads input/, calls the judge, writes output/
-#
-# Both roles are limited to the evaluation/ folder of the project bucket (05_s3_project.tf).
-#
-# Both roles can use any Bedrock model while the evaluation is in development.
-# TODO: limit them to the candidates (Canada routes) and the judge before any real data is used.
 
 locals {
   eval_folder_arn = "${local.project_bucket_arn}/evaluation"
@@ -22,7 +12,6 @@ locals {
 
   eval_job_arn = "arn:aws:bedrock:${local.region}:${local.account_id}:evaluation-job/*"
 
-  # Any model, directly or through an inference profile
   eval_model_arns = [
     "arn:aws:bedrock:*::foundation-model/*",
     "arn:aws:bedrock:${local.region}:${local.account_id}:inference-profile/*",
@@ -64,7 +53,6 @@ data "aws_iam_policy_document" "bedrock_eval_trust" {
       identifiers = ["bedrock.amazonaws.com"]
     }
 
-    # Only evaluation jobs in this account
     condition {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
