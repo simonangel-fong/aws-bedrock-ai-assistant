@@ -104,6 +104,18 @@ def test_no_second_search_when_nothing_was_cited():
     assert retriever.queries == ["And?"]
 
 
+def test_metadata_is_sent_with_the_model_call():
+    model = FakeModel("x")
+    Assistant(Settings("KB"), FakeRetriever([]), model).answer("Q", metadata={"user_id": "u1"})
+    assert model.request["requestMetadata"] == {"user_id": "u1"}
+
+
+def test_no_metadata_is_not_sent():
+    model = FakeModel("x")
+    ask(FakeRetriever([]), model)
+    assert "requestMetadata" not in model.request
+
+
 def test_truncated_answer_is_flagged():
     assert ask(FakeRetriever([]), FakeModel("Partial", "max_tokens"))["truncated"]
 

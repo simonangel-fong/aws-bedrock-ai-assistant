@@ -153,6 +153,12 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
   }
 
   statement {
+    sid       = "ReadModelLogging"
+    actions   = ["bedrock:GetModelInvocationLoggingConfiguration"]
+    resources = ["*"]
+  }
+
+  statement {
     sid       = "ListKeyAliases"
     actions   = ["kms:ListAliases"]
     resources = ["*"]

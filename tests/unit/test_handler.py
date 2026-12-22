@@ -26,8 +26,8 @@ RESULT = {
 class FakeAssistant:
     error = None
 
-    def answer(self, question, history):
-        self.question, self.history = question, history
+    def answer(self, question, history, metadata):
+        self.question, self.history, self.metadata = question, history, metadata
         if self.error:
             raise self.error
         return RESULT
@@ -79,6 +79,15 @@ def test_new_chat_gets_a_session_and_is_saved(fakes):
     assert set(body) == {"session_id", "answer", "citations", "notice", "truncated"}
     assert headers["Cache-Control"] == "no-store"
     assert fakes[1].saved == [("user-1", body["session_id"], SECRET, RESULT)]
+
+
+def test_user_session_and_request_are_sent_with_the_model_call(fakes):
+    _, body, _ = call()
+    assert fakes[0].metadata == {
+        "user_id": "user-1",
+        "session_id": body["session_id"],
+        "request_id": "r1",
+    }
 
 
 def test_existing_session_is_loaded_for_the_token_user(fakes):

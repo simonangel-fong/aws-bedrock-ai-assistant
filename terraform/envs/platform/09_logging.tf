@@ -5,6 +5,8 @@ locals {
 
   log_bucket_name = "${local.project_name}-logs-${local.account_id}"
   log_bucket_arn  = "arn:aws:s3:::${local.log_bucket_name}"
+
+  bedrock_log_prefix = "bedrock"
 }
 
 # ##############################
@@ -158,6 +160,29 @@ data "aws_iam_policy_document" "log_bucket" {
       values   = ["false"]
     }
   }
+
+  statement {
+    sid       = "BedrockWritesLogs"
+    actions   = ["s3:PutObject"]
+    resources = ["${local.log_bucket_arn}/${local.bedrock_log_prefix}/AWSLogs/${local.account_id}/BedrockModelInvocationLogs/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["bedrock.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:bedrock:${local.region}:${local.account_id}:*"]
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "logs" {
@@ -204,4 +229,26 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs" {
   }
 
   depends_on = [aws_s3_bucket_versioning.logs]
+}
+
+# ##############################
+# Model invocation logging
+# ##############################
+resource "aws_bedrock_model_invocation_logging_configuration" "main" {
+  logging_config {
+    text_data_delivery_enabled      = true
+    image_data_delivery_enabled     = false
+    embedding_data_delivery_enabled = false
+    video_data_delivery_enabled     = false
+
+    s3_config {
+      bucket_name = aws_s3_bucket.logs.id
+      key_prefix  = local.bedrock_log_prefix
+    }
+  }
+
+  depends_on = [
+    aws_s3_bucket_policy.logs,
+    aws_s3_bucket_server_side_encryption_configuration.logs,
+  ]
 }

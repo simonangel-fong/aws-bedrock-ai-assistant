@@ -33,6 +33,8 @@ terraform/envs/
 
 ## Commands
 
+### Platform
+
 ```sh
 terraform -chdir=terraform/envs/platform init -backend-config=backend.config
 terraform -chdir=terraform/envs/platform fmt && terraform -chdir=terraform/envs/platform validate
@@ -42,6 +44,8 @@ terraform -chdir=terraform/envs/platform apply --auto-approve
 
 terraform -chdir=terraform/envs/platform output
 ```
+
+### dev
 
 ```sh
 terraform -chdir=terraform/envs/dev init -backend-config=backend.config

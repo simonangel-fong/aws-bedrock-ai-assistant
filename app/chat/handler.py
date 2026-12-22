@@ -95,7 +95,10 @@ def chat(event, log):
     log["session_id"] = session_id
 
     assistant, history = services()
-    result = assistant.answer(message, history.load(user_id, session_id))
+    metadata = {"user_id": user_id, "session_id": session_id}
+    if log["request_id"]:
+        metadata["request_id"] = log["request_id"]
+    result = assistant.answer(message, history.load(user_id, session_id), metadata)
     log |= result["usage"]
     log["citations"] = [c["id"] for c in result["citations"]]
     log["truncated"] = result["truncated"]

@@ -36,8 +36,9 @@ class Assistant:
         self.retriever = retriever
         self.model = model
 
-    def answer(self, question, history=()):
-        """history: earlier messages, oldest first, as returned by History.load."""
+    def answer(self, question, history=(), metadata=None):
+        """history: earlier messages, oldest first, as returned by History.load.
+        metadata: strings saved with the model invocation log, such as the user ID."""
         runbooks = self._find_runbooks(question, history)
         messages = [{"role": m["role"], "content": [{"text": m["text"]}]} for m in history]
         messages.append({"role": "user", "content": [{"text": build_prompt(question, runbooks)}]})
@@ -47,6 +48,7 @@ class Assistant:
             system=[{"text": SYSTEM_PROMPT}],
             messages=messages,
             inferenceConfig={"maxTokens": self.settings.max_tokens},
+            **({"requestMetadata": metadata} if metadata else {}),
         )
         blocks = response["output"]["message"]["content"]
         text = "".join(block.get("text", "") for block in blocks).strip()
