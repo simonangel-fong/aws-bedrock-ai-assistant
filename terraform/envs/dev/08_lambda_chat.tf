@@ -60,6 +60,15 @@ data "aws_iam_policy_document" "chat" {
   }
 
   statement {
+    sid     = "ApplyGuardrail"
+    actions = ["bedrock:ApplyGuardrail"]
+    resources = concat(
+      [aws_bedrock_guardrail.main.guardrail_arn],
+      [for region in local.chat_model_regions : "arn:aws:bedrock:${region}:${local.account_id}:guardrail-profile/ca.guardrail.v1:0"],
+    )
+  }
+
+  statement {
     sid       = "SearchRunbooks"
     actions   = ["bedrock:Retrieve"]
     resources = [aws_bedrockagent_knowledge_base.runbooks.arn]
@@ -69,6 +78,12 @@ data "aws_iam_policy_document" "chat" {
     sid       = "ReadWriteChats"
     actions   = ["dynamodb:Query", "dynamodb:PutItem"]
     resources = [aws_dynamodb_table.chat.arn]
+  }
+
+  statement {
+    sid       = "WriteTraces"
+    actions   = ["xray:PutTraceSegments", "xray:PutTelemetryRecords"]
+    resources = ["*"]
   }
 
   statement {
@@ -95,14 +110,13 @@ resource "aws_iam_role_policy" "chat" {
 # Lambda
 # ##############################
 resource "aws_cloudwatch_log_group" "chat" {
-  # checkov:skip=CKV_AWS_158:AWS-managed encryption until the project KMS key exists, logs have no chat text
   # checkov:skip=CKV_AWS_338:Short retention is enough for dev
   name              = "/aws/lambda/${local.chat_name}"
   retention_in_days = 30
+  kms_key_id        = data.aws_kms_alias.logs.target_key_arn
 }
 
 resource "aws_lambda_function" "chat" {
-  # checkov:skip=CKV_AWS_50:Tracing belongs to the logging phase
   # checkov:skip=CKV_AWS_115:Throttled by API Gateway
   # checkov:skip=CKV_AWS_116:Synchronous calls only, no dead letter queue needed
   # checkov:skip=CKV_AWS_117:Outside the VPC on purpose, no patient data
@@ -118,6 +132,10 @@ resource "aws_lambda_function" "chat" {
   filename         = data.archive_file.chat.output_path
   source_code_hash = data.archive_file.chat.output_base64sha256
 
+  tracing_config {
+    mode = "Active"
+  }
+
   memory_size = 512
   timeout     = 28
 
@@ -126,6 +144,8 @@ resource "aws_lambda_function" "chat" {
       KNOWLEDGE_BASE_ID = aws_bedrockagent_knowledge_base.runbooks.id
       CHAT_TABLE        = aws_dynamodb_table.chat.name
       MODEL_ID          = local.chat_model_id
+      GUARDRAIL_ID      = aws_bedrock_guardrail.main.guardrail_id
+      GUARDRAIL_VERSION = aws_bedrock_guardrail_version.main.version
     }
   }
 

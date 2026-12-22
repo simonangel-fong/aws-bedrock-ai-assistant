@@ -25,8 +25,15 @@ class FakeRetriever:
 
 
 class FakeModel:
-    def __init__(self, text, stop_reason="end_turn"):
+    def __init__(self, text, stop_reason="end_turn", guardrail=None):
         self.text, self.stop_reason = text, stop_reason
+        self.guardrail = guardrail or {}
+        self.request = None
+        self.guarded = []
+
+    def apply_guardrail(self, **request):
+        self.guarded.append((request["source"], request["content"][0]["text"]["text"]))
+        return self.guardrail.get(request["source"], {"action": "NONE", "outputs": [], "assessments": []})
 
     def converse(self, **request):
         self.request = request
@@ -123,3 +130,54 @@ def test_truncated_answer_is_flagged():
 def test_empty_answer_is_an_error():
     with pytest.raises(RuntimeError, match="max_tokens"):
         ask(FakeRetriever([]), FakeModel("", "max_tokens"))
+
+
+def intervened(text, action):
+    return {
+        "action": "GUARDRAIL_INTERVENED",
+        "outputs": [{"text": text}],
+        "assessments": [{"sensitiveInformationPolicy": {"piiEntities": [{"action": action}]}}],
+    }
+
+
+def ask_guarded(model, question="Q"):
+    settings = Settings("KB", guardrail_id="g1", guardrail_version="1")
+    return Assistant(settings, FakeRetriever([result(1, 0.9)]), model).answer(question)
+
+
+def test_guardrail_checks_question_and_answer_only():
+    model = FakeModel("Restart it [RB-001].")
+    answer = ask_guarded(model, "Portal 502")
+    assert model.guarded == [("INPUT", "Portal 502"), ("OUTPUT", "Restart it [RB-001].")]
+    assert answer["guardrail"] is None
+
+
+def test_blocked_question_never_reaches_the_model():
+    model = FakeModel("x", guardrail={"INPUT": intervened("Blocked.", "BLOCKED")})
+    answer = ask_guarded(model)
+    assert model.request is None
+    assert answer["answer"] == "Blocked."
+    assert answer["guardrail"] == "input_blocked"
+    assert answer["usage"] == {"inputTokens": 0, "outputTokens": 0}
+
+
+def test_blocked_answer_is_replaced():
+    model = FakeModel("Bad [RB-001].", guardrail={"OUTPUT": intervened("Blocked.", "BLOCKED")})
+    answer = ask_guarded(model)
+    assert (answer["answer"], answer["citations"]) == ("Blocked.", [])
+    assert answer["guardrail"] == "output_blocked"
+
+
+def test_masked_answer_keeps_its_citations():
+    masked = "Mail {EMAIL} [RB-001]."
+    model = FakeModel("Mail a@b.c [RB-001].", guardrail={"OUTPUT": intervened(masked, "ANONYMIZED")})
+    answer = ask_guarded(model)
+    assert answer["answer"] == masked
+    assert answer["citations"] == [{"id": "RB-001", "title": "Title 1"}]
+    assert answer["guardrail"] == "output_masked"
+
+
+def test_no_guardrail_configured_skips_the_checks():
+    model = FakeModel("x")
+    ask(FakeRetriever([]), model)
+    assert model.guarded == []

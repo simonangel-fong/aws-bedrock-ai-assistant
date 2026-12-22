@@ -110,7 +110,7 @@ resource "aws_cloudfront_response_headers_policy" "web" {
 
 resource "aws_cloudfront_distribution" "web" {
   # checkov:skip=CKV_AWS_68:WAF not needed for dev, the API requires sign-in
-  # checkov:skip=CKV_AWS_86:Access logs belong to the logging phase
+  # checkov:skip=CKV_AWS_86:UI is static files, API calls are in the API access log
   # checkov:skip=CKV_AWS_174:The default CloudFront certificate sets the minimum TLS version
   # checkov:skip=CKV_AWS_310:One region, no failover origin
   # checkov:skip=CKV_AWS_374:No country restriction, access is controlled by sign-in

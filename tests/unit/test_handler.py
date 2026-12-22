@@ -20,17 +20,19 @@ RESULT = {
     "notice": None,
     "truncated": False,
     "usage": {"inputTokens": 1, "outputTokens": 2},
+    "guardrail": None,
 }
 
 
 class FakeAssistant:
     error = None
+    result = RESULT
 
     def answer(self, question, history, metadata):
         self.question, self.history, self.metadata = question, history, metadata
         if self.error:
             raise self.error
-        return RESULT
+        return self.result
 
 
 class FakeHistory:
@@ -176,3 +178,20 @@ def test_logs_have_metadata_but_no_chat_text(fakes, caplog):
     assert log["outputTokens"] == 2
     assert SECRET not in caplog.text
     assert "secret-answer-text" not in caplog.text
+
+
+@pytest.mark.parametrize("outcome", ["input_blocked", "output_blocked"])
+def test_blocked_turn_is_not_saved_and_only_the_outcome_is_logged(fakes, caplog, outcome):
+    fakes[0].result = RESULT | {"answer": "Blocked.", "citations": [], "guardrail": outcome}
+    with caplog.at_level(logging.INFO):
+        status, body, _ = call()
+    assert (status, body["answer"]) == (200, "Blocked.")
+    assert fakes[1].saved == []
+    assert json.loads(caplog.records[-1].message)["guardrail"] == outcome
+    assert SECRET not in caplog.text
+
+
+def test_masked_answer_is_saved(fakes):
+    fakes[0].result = RESULT | {"answer": "Mail {EMAIL}", "guardrail": "output_masked"}
+    call()
+    assert fakes[1].saved[0][3]["answer"] == "Mail {EMAIL}"

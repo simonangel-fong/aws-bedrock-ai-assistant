@@ -29,6 +29,7 @@ from history import History
 
 ALLOWED_GROUP = "devops"
 MAX_MESSAGE_CHARS = 10_000  # room for a pasted log extract
+BLOCKED = {"input_blocked", "output_blocked"}
 BUSY_ERRORS = {"ThrottlingException", "ServiceUnavailableException", "ModelNotReadyException"}
 
 logger = logging.getLogger("chat")
@@ -53,6 +54,9 @@ def services():
     settings = {"knowledge_base_id": os.environ["KNOWLEDGE_BASE_ID"]}
     if os.environ.get("MODEL_ID"):
         settings["model_id"] = os.environ["MODEL_ID"]
+    if os.environ.get("GUARDRAIL_ID"):
+        settings["guardrail_id"] = os.environ["GUARDRAIL_ID"]
+        settings["guardrail_version"] = os.environ["GUARDRAIL_VERSION"]
     assistant = Assistant(
         Settings(**settings),
         retriever=boto3.client("bedrock-agent-runtime", config=config),
@@ -102,12 +106,14 @@ def chat(event, log):
     log |= result["usage"]
     log["citations"] = [c["id"] for c in result["citations"]]
     log["truncated"] = result["truncated"]
+    log["guardrail"] = result["guardrail"]
 
-    try:
-        history.save(user_id, session_id, message, result)
-    except (BotoCoreError, ClientError) as error:  # the user still gets the answer
-        log["save_error"], _ = describe(error)
-        logger.error(json.dumps({"request_id": log["request_id"], "error": "history not saved"}))
+    if result["guardrail"] not in BLOCKED:
+        try:
+            history.save(user_id, session_id, message, result)
+        except (BotoCoreError, ClientError) as error:  # the user still gets the answer
+            log["save_error"], _ = describe(error)
+            logger.error(json.dumps({"request_id": log["request_id"], "error": "history not saved"}))
 
     return {
         "session_id": session_id,

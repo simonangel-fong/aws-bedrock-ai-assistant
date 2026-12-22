@@ -7,6 +7,8 @@
     - [storage](#storage)
     - [Bedrock logging](#bedrock-logging)
   - [Guardrail](#guardrail)
+  - [Apply guardrail](#apply-guardrail)
+  - [Log and Trace](#log-and-trace)
 
 ---
 
@@ -27,10 +29,8 @@
 | T1  | Create log storage | encrypted log storage, retention          | Done   |
 | T2  | Log model calls    | inputs and responses logged, with user ID | Done   |
 | T3  | Create guardrail   | input and output filters                  | Done   |
-| T4  | Apply guardrail    | chat backend uses the guardrail           |        |
-| T5  | Close logging gaps | API access logs, tracing                  |        |
-| T6  | Extend CI/CD       | deploy logging and guardrail to `dev`     |        |
-| T7  | Test end to end    | logged and blocked prompts in `dev`       |        |
+| T4  | Apply guardrail    | chat backend uses the guardrail           | Done   |
+| T5  | Close logging gaps | API access logs, tracing                  | Done   |
 
 ---
 
@@ -170,4 +170,86 @@ check INPUT "Why does 'aws s3 ls' fail? My key is AKIAIOSFODNN7EXAMPLE, secret w
 # email and phone in an answer: masked
 check OUTPUT "Page the on-call lead at oncall@example.com or 416-555-0100."
 # GUARDRAIL_INTERVENED    Page the on-call lead at {EMAIL} or {PHONE}.
+```
+
+---
+
+## Apply guardrail
+
+- Test in the UI:
+  - `Why does 'aws s3 ls' fail? My key is AKIAIOS, secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY`
+
+```sh
+export AWS_REGION=ca-central-1
+SINCE=$(date -u -d '-10 min' +%Y-%m-%dT%H:%M:%SZ)
+
+# confirm in Lambda log
+aws logs filter-log-events --log-group-name /aws/lambda/aws-bedrock-ai-assistant-dev-chat \
+  --start-time "$(date -d "$SINCE" +%s)000" --filter-pattern '"input_blocked"' \
+  --query 'events[].message' --output text
+
+# [INFO]  2026-12-22T20:51:29.633Z        1d808f4d-76e6-4bed-88a6-d7c09d8f6f4f    {"request_id": "1693c856-d101-4e68-95bc-41812c737387", "user_id": "ac9d8578-00f1-7080-6d54-b64ec0ac1a53", "session_id": "d6a05cc4-a21e-4a24-bc36-64bb4e927033", "inputTokens": 0, "outputTokens": 0, "citations": [], "truncated": false, "guardrail": "input_blocked", "status": 200, "duration_ms": 933}
+
+# confirm in invocation log
+BUCKET=$(terraform -chdir=terraform/envs/platform output -raw log_bucket_name)
+
+# the key is not in entries since the test (0)
+for KEY in $(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix bedrock/ \
+  --query "Contents[?LastModified>='$SINCE'].Key" --output text); do
+  aws s3 cp "s3://$BUCKET/$KEY" - | gunzip
+done | grep -c AKIAIOS
+
+# 0
+# show no secret is logged
+```
+
+---
+
+## Log and Trace
+
+- API Gateway access log
+  - 60 days, no request or response body
+- Log groups (API, chat Lambda): encrypted with the log key
+- X-Ray tracing:
+  - API stage,
+  - chat Lambda
+
+- Test in the UI:
+  - `Why does 'aws s3 ls' fail? My key is AKIAIOS, secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY`
+
+```sh
+export AWS_REGION=ca-central-1
+SINCE=$(date -u -d '-10 min' +%Y-%m-%dT%H:%M:%SZ)
+
+# API access log
+aws logs filter-log-events  \
+  --log-group-name /aws/apigateway/aws-bedrock-ai-assistant-dev-api   \
+  --start-time "$(date -d "$SINCE" +%s)000"   \
+  --query 'events[].message'  \
+  --output text
+
+# {"error":"-","httpMethod":"POST","integrationError":"-","integrationLatency":"1451","latencyMs":"1455","path":"/api/chat","requestId":"f4af219b-a956-4287-abb7-2dfc37ccbc8f","requestTime":"22/Dec/2026:22:33:43 +0000","status":"200","userId":"ac9d8578-00f1-7080-6d54-b64ec0ac1a53"}
+
+# traces: duration per request
+aws xray get-trace-summaries    \
+  --start-time "$(date -d "$SINCE" +%s)"    \
+  --end-time "$(date +%s)"    \
+  --query 'TraceSummaries[].[Id, Duration, ResponseTime]'   \
+  --output text
+
+# 1-6b2af9c2-545cc7b435af9bfa6fe9e490     0.276   0.276
+# 1-6b2afac7-001ae00c755d291906f468e3     1.455   1.455
+# 1-6b2af974-5bf8df08182e1dc225963df9     0.001   0.001
+# 1-6b2af8c1-4bb16dc7465431396ad2724b     0.097   0.097
+# 1-6b2af8bb-47b170a25067cc2550bc7e06     0.372   0.372
+# 1-6b2af959-17d7c0386c5772c54081d809     0.287   0.287
+
+# log groups use the log key
+aws logs describe-log-groups      \
+  --log-group-name-prefix /aws/   \
+  --query "logGroups[?contains(logGroupName, 'aws-bedrock-ai-assistant-dev')].[logGroupName, kmsKeyId]"   \
+  --output text
+
+# /aws/apigateway/aws-bedrock-ai-assistant-dev-api        arn:aws:kms:ca-central-1:099139718958:key/748c0efa-6d45-4c3f-b070-a26979e722d1
+# /aws/lambda/aws-bedrock-ai-assistant-dev-chat   arn:aws:kms:ca-central-1:099139718958:key/748c0efa-6d45-4c3f-b070-a26979e722d1
 ```
