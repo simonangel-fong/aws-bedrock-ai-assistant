@@ -38,7 +38,7 @@ Browser ──► CloudFront ──► S3 (UI)
 | T5  | Create API            | chat API, signed-in DevOps users only        | Done   |
 | T6  | Create UI             | login and chat pages                         | Done   |
 | T7  | Extend CI/CD          | deploy backend, UI and runbooks to `dev`     | Done   |
-| T8  | Test end to end       | feature works in `dev`                       |        |
+| T8  | Test end to end       | feature works in `dev`                       | Done   |
 
 ---
 

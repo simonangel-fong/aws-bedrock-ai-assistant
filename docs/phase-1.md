@@ -145,7 +145,7 @@ One Bedrock job per model: the model answers the 15 questions, the judge scores 
 
 ```sh
 export AWS_REGION=ca-central-1
-BUCKET=$(terraform -chdir=terraform/envs/platform output -raw app_bucket_name)
+BUCKET=$(terraform -chdir=terraform/envs/platform output -raw project_bucket_name)
 ROLE=$(terraform -chdir=terraform/envs/platform output -raw bedrock_role_eval_arn)
 MODEL_TARGET=ca.amazon.nova-lite-v1:0
 # MODEL_JUDGE=mistral.mistral-large-2402-v1:0

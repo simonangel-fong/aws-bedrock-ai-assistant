@@ -1,18 +1,27 @@
-# Development Plan: Internal AI Assistant (MVP)
+# Development Plan: Internal DevOps Gen AI Assistant (MVP)
+
+---
+
+## Scope
+
+- On-call DevOps engineer: uses the assistant to debug daily operational issues, with answers from the runbooks
+- Admin: monitors app metrics and cost, gets a monthly cost report
+- Audit team: read-only, who did what, when, under what condition
+- Compliance: data in Canada; inputs and responses logged; guardrail on both
+- Team: admin x1, DevOps engineers x10, audit team
+
+Principle: make it work first. Cost is the critical factor. Detailed decisions are made per task.
 
 ---
 
 ## High-level Phases
 
-| Phase                      | Goal                                     | Milestone                                            | Status |
-| -------------------------- | ---------------------------------------- | ---------------------------------------------------- | ------ |
-| platform workflow          | create platform roles; platform workflow | terraform platform IAM roles; platform cicd pipeline | Done   |
-| Model evaluation workflow  | create model evaluation workflow         | Test cases; model eval workflow; model eval report   | Onhold |
-| Rag evaluation workflow    | create rag evaluation workflow           | Test cases; rag eval workflow; rag eval report       | Onhold |
-| DevOps assistant feature   | DevOps backend; UI                       | runbooks; DevOps backend; UI                        |        |
-| Clinical assistant feature | Clinical backend;                        | patient db; Clinical backend;                        |        |
-| Log & Guardrail            | enable log; guardrail                    | cloudwatch log; guardrail                            |        |
-| Finance feature            | monthly report; cost dashboard           | monthly report; cost dashboard                       |        |
-| Audit                      | audit log;                               | log analysis                                         |        |
-| Demo version               | create demo version                      | demo version                                         |        |
-| documentation              | refine documents                         | refine documents                                     |        |
+| Phase                    | Goal                                         | Milestone                                          | Status   |
+| ------------------------ | -------------------------------------------- | -------------------------------------------------- | -------- |
+| Platform workflow        | platform roles; platform workflow            | terraform platform IAM roles; platform cicd        | Done     |
+| DevOps assistant feature | DevOps backend; UI                           | runbooks; DevOps backend; UI                       | Done     |
+| Logging & guardrail      | log inputs and responses; input/output guard | invocation logs; guardrail                         |          |
+| Admin: metrics & cost    | app metrics; cost monitoring                 | metrics dashboard; cost dashboard; monthly report  |          |
+| Audit access             | read-only audit trail                        | audit role; activity trail (who, what, when)       |          |
+| Cleanup & docs           | remove out-of-scope parts; concise docs      | README; design page; demo                          |          |
+| Evaluation (optional)    | model, prompt and RAG evaluation             | after the core features are complete               | Optional |

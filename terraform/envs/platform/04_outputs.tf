@@ -18,7 +18,7 @@ output "bedrock_role_eval_arn" {
   value       = aws_iam_role.eval["bedrock-eval"].arn
 }
 
-output "app_bucket_name" {
+output "project_bucket_name" {
   description = "Project bucket"
   value       = aws_s3_bucket.project.id
 }
