@@ -164,7 +164,7 @@ gh api -X POST repos/$REPO/environments/eval/deployment-branch-policies -f name=
 | `AWS_ROLE_DEV_ARN`      | Output `gh_role_dev_arn`      | `dev`       |
 | `AWS_ROLE_EVAL_ARN`     | Output `gh_role_eval_arn`     | `eval`      |
 | `BEDROCK_ROLE_EVAL_ARN` | Output `bedrock_role_eval_arn` | `eval`      |
-| `PROJECT_BUCKET`        | Output `app_bucket_name`      | `eval`      |
+| `PROJECT_BUCKET`        | Output `project_bucket_name`  | `eval`      |
 
 
 - Setup command (gh cli)
@@ -190,7 +190,7 @@ gh variable set AWS_ROLE_DEV_ARN --env dev --body "$(terraform -chdir=$TF_PLATFO
 # env: eval
 gh variable set AWS_ROLE_EVAL_ARN     --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw gh_role_eval_arn)"
 gh variable set BEDROCK_ROLE_EVAL_ARN --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw bedrock_role_eval_arn)"
-gh variable set PROJECT_BUCKET        --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw app_bucket_name)"
+gh variable set PROJECT_BUCKET        --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw project_bucket_name)"
 
 # confirm
 gh variable list
