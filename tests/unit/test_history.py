@@ -37,14 +37,14 @@ def test_load_returns_messages_oldest_first():
     assert table.request["ScanIndexForward"] is False
 
 
-def test_save_keys_by_user_and_expires_after_90_days():
+def test_save_keys_by_user_and_expires_after_60_days():
     table = FakeTable()
     History(table).save("user", "session", "Q", RESULT)
     item = table.items[0]
     assert item["user_session"] == "user#session"
     assert (item["question"], item["answer"]) == ("Q", "A")
     assert abs(item["expires_at"] - time.time() - RETENTION_SECONDS) < 5
-    assert RETENTION_SECONDS == 90 * 86400
+    assert RETENTION_SECONDS == 60 * 86400
 
 
 @pytest.mark.parametrize("ids", [("", "s"), ("u", ""), ("u#x", "s"), ("u", "x#s")])

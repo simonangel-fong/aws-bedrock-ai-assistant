@@ -1,9 +1,4 @@
 # knowledge_base.tf
-#
-# Runbook knowledge base: S3 runbooks/ -> Titan Text Embeddings V2 -> S3 Vectors.
-# Customer-managed type: managed knowledge bases aren't available in Canada.
-#
-# Terraform doesn't index the runbooks. Start an ingestion job after they change (docs/phase-3.md).
 
 locals {
   embedding_model_arn  = "arn:aws:bedrock:${local.region}::foundation-model/amazon.titan-embed-text-v2:0"
@@ -14,9 +9,8 @@ locals {
 # Vector store
 # ##############################
 resource "aws_s3vectors_vector_bucket" "runbooks" {
-  # S3 Vectors reserves names that start with "aws-".
   vector_bucket_name = "${trimprefix(local.name_prefix, "aws-")}-vectors"
-  force_destroy      = true # rebuilt by ingestion
+  force_destroy      = true
 }
 
 resource "aws_s3vectors_index" "runbooks" {
@@ -26,7 +20,6 @@ resource "aws_s3vectors_index" "runbooks" {
   dimension          = local.embedding_dimensions
   distance_metric    = "cosine"
 
-  # Filterable metadata is limited to 2 KB per vector, too small for the runbook text.
   metadata_configuration {
     non_filterable_metadata_keys = ["AMAZON_BEDROCK_TEXT", "AMAZON_BEDROCK_METADATA"]
   }
@@ -157,7 +150,6 @@ resource "aws_bedrockagent_data_source" "runbooks" {
     }
   }
 
-  # One chunk per runbook: they are short, and the steps stay together.
   vector_ingestion_configuration {
     chunking_configuration {
       chunking_strategy = "NONE"

@@ -1,15 +1,4 @@
 # iam_github_ci.tf
-#
-# Roles assumed by GitHub Actions through the account's existing OIDC provider.
-#
-#   gh-platform  `platform` environment  platform state, manages gh-dev. Read-only on itself:
-#                                        changes to gh-platform are applied locally by an admin.
-#   gh-dev       `dev` environment       dev state and dev resources (08_iam_dev_deploy.tf)
-#
-# gh-platform is also read-only on the evaluation roles (07_iam_model_eval.tf)
-# and the project bucket (05_s3_project.tf).
-#
-# Policies are named <role>-<policy>. gh-platform's permissions rely on that prefix.
 
 data "aws_caller_identity" "current" {}
 
@@ -21,7 +10,6 @@ locals {
   account_id       = data.aws_caller_identity.current.account_id
   state_bucket_arn = "arn:aws:s3:::${var.state_bucket_name}"
 
-  # root: folder in terraform/envs, also the GitHub environment and the state folder
   ci_roles = {
     gh-platform = { root = "platform", description = "Role to manage platform level resources for GitHub Actions." }
     gh-dev      = { root = "dev", description = "Role to manage dev environment resources for GitHub Actions." }
@@ -37,7 +25,6 @@ locals {
 # IAM: Trust policy
 # ##############################
 data "aws_iam_policy_document" "ci_trust" {
-  # loop each roles
   for_each = local.ci_roles
 
   statement {
@@ -66,7 +53,6 @@ data "aws_iam_policy_document" "ci_trust" {
 # IAM Roles
 # ##############################
 resource "aws_iam_role" "ci" {
-  # loop roles
   for_each = local.ci_roles
 
   name                 = local.role_name[each.key]
@@ -76,8 +62,6 @@ resource "aws_iam_role" "ci" {
 }
 
 # ##############################
-# IAM Policy: tf-remote-state
-# One per role, so gh-dev can't read or change platform state.
 # ##############################
 data "aws_iam_policy_document" "tf_remote_state" {
   for_each = local.ci_roles
@@ -100,7 +84,6 @@ data "aws_iam_policy_document" "tf_remote_state" {
     resources = ["${local.state_bucket_arn}/${local.state_key[each.key]}"]
   }
 
-  # Lock file (use_lockfile). Only the lock can be deleted, not the state.
   statement {
     sid       = "LockState"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
@@ -127,7 +110,6 @@ resource "aws_iam_role_policy_attachment" "tf_remote_state" {
 # IAM Policy: platform-iam-mngt (gh-platform only)
 # ##############################
 data "aws_iam_policy_document" "platform_iam_mngt" {
-  # Refresh during plan, gh-platform itself included.
   statement {
     sid = "ReadCiRoles"
     actions = [
@@ -136,7 +118,7 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
       "iam:ListRolePolicies",
       "iam:ListAttachedRolePolicies",
     ]
-    resources = concat(values(local.role_arn), values(local.eval_role_arn))
+    resources = concat(values(local.role_arn), values(local.eval_role_arn), [local.cost_report_role_arn])
   }
 
   statement {
@@ -145,9 +127,8 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
     resources = concat(values(local.policy_arn), values(local.eval_policy_arn))
   }
 
-  # Refresh the project bucket. Read-only: configuration, not objects.
   statement {
-    sid = "ReadAppBucket"
+    sid = "ReadBuckets"
     actions = [
       "s3:GetAccelerateConfiguration",
       "s3:GetBucket*",
@@ -157,7 +138,96 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
       "s3:ListBucket",
       "s3:ListTagsForResource",
     ]
-    resources = [local.project_bucket_arn]
+    resources = [local.project_bucket_arn, local.log_bucket_arn]
+  }
+
+  statement {
+    sid = "ReadLogKey"
+    actions = [
+      "kms:DescribeKey",
+      "kms:GetKeyPolicy",
+      "kms:GetKeyRotationStatus",
+      "kms:ListResourceTags",
+    ]
+    resources = [aws_kms_key.logs.arn]
+  }
+
+  statement {
+    sid       = "ReadModelLogging"
+    actions   = ["bedrock:GetModelInvocationLoggingConfiguration"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "ReadAuditTrail"
+    actions = [
+      "cloudtrail:GetEventSelectors",
+      "cloudtrail:GetInsightSelectors",
+      "cloudtrail:GetTrail",
+      "cloudtrail:GetTrailStatus",
+      "cloudtrail:ListTags",
+    ]
+    resources = [local.audit_trail_arn]
+  }
+
+  statement {
+    sid       = "ListTrails"
+    actions   = ["cloudtrail:DescribeTrails"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ReadAuditTables"
+    actions   = ["glue:GetDatabase", "glue:GetTable", "glue:GetTags"]
+    resources = concat(["arn:aws:glue:${local.region}:${local.account_id}:catalog"], local.audit_glue_arns)
+  }
+
+  statement {
+    sid       = "ReadAuditQueries"
+    actions   = ["athena:GetNamedQuery", "athena:GetWorkGroup", "athena:ListTagsForResource"]
+    resources = [local.audit_workgroup_arn]
+  }
+
+  statement {
+    sid       = "ListRegions"
+    actions   = ["ec2:DescribeRegions"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ReadCostCategories"
+    actions   = ["ce:DescribeCostCategoryDefinition", "ce:ListTagsForResource"]
+    resources = ["arn:aws:ce::${local.account_id}:costcategory/*"]
+  }
+
+  statement {
+    sid       = "ReadCostDashboard"
+    actions   = ["cloudformation:DescribeStacks", "cloudformation:GetTemplate"]
+    resources = ["arn:aws:cloudformation:us-east-1:${local.account_id}:stack/${local.cost_dashboard_name}/*"]
+  }
+
+  statement {
+    sid       = "ReadAlertTopic"
+    actions   = ["sns:GetTopicAttributes", "sns:ListTagsForResource"]
+    resources = ["arn:aws:sns:${local.region}:${local.account_id}:${local.alert_topic_name}"]
+  }
+
+  statement {
+    sid       = "ReadBudget"
+    actions   = ["budgets:ViewBudget", "budgets:ListTagsForResource"]
+    resources = ["arn:aws:budgets::${local.account_id}:budget/${local.project_budget_name}"]
+  }
+
+  statement {
+    sid       = "ListCostTags"
+    actions   = ["ce:ListCostAllocationTags"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ListKeyAliases"
+    actions   = ["kms:ListAliases"]
+    resources = ["*"]
   }
 
   statement {
@@ -188,7 +258,6 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
     resources = [local.policy_arn["gh-dev"]]
   }
 
-  # Only gh-dev's own policies: no AWS managed ones such as AdministratorAccess.
   statement {
     sid       = "AttachDevPolicies"
     actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]

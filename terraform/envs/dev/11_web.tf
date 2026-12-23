@@ -1,9 +1,4 @@
 # web.tf
-#
-# UI and API behind one CloudFront address:
-#
-#   /        web/ folder of the app bucket
-#   /api/*   API Gateway (stage "api")
 
 locals {
   web_dir   = "${path.root}/../../../web"
@@ -30,7 +25,7 @@ resource "aws_s3_object" "web" {
   source        = "${local.web_dir}/${each.value}"
   source_hash   = filemd5("${local.web_dir}/${each.value}")
   content_type  = local.web_content_types[element(split(".", each.value), -1)]
-  cache_control = "no-cache" # always check for a new version
+  cache_control = "no-cache"
 
   depends_on = [
     aws_s3_bucket_versioning.app,
@@ -38,7 +33,6 @@ resource "aws_s3_object" "web" {
   ]
 }
 
-# Public values only: they are visible in the browser.
 resource "aws_s3_object" "web_config" {
   # checkov:skip=CKV_AWS_186:SSE-S3 until the project KMS key exists
   bucket        = aws_s3_bucket.app.id
@@ -62,7 +56,6 @@ data "aws_cloudfront_cache_policy" "none" {
   name = "Managed-CachingDisabled"
 }
 
-# Forwards the Authorization header. API Gateway needs its own Host header.
 data "aws_cloudfront_origin_request_policy" "api" {
   name = "Managed-AllViewerExceptHostHeader"
 }
@@ -117,7 +110,7 @@ resource "aws_cloudfront_response_headers_policy" "web" {
 
 resource "aws_cloudfront_distribution" "web" {
   # checkov:skip=CKV_AWS_68:WAF not needed for dev, the API requires sign-in
-  # checkov:skip=CKV_AWS_86:Access logs belong to the logging phase
+  # checkov:skip=CKV_AWS_86:UI is static files, API calls are in the API access log
   # checkov:skip=CKV_AWS_174:The default CloudFront certificate sets the minimum TLS version
   # checkov:skip=CKV_AWS_310:One region, no failover origin
   # checkov:skip=CKV_AWS_374:No country restriction, access is controlled by sign-in
@@ -145,7 +138,7 @@ resource "aws_cloudfront_distribution" "web" {
       https_port             = 443
       origin_protocol_policy = "https-only"
       origin_ssl_protocols   = ["TLSv1.2"]
-      origin_read_timeout    = 30 # API Gateway answers within 29 s
+      origin_read_timeout    = 30
     }
   }
 

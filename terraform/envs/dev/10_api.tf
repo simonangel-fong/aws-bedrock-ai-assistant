@@ -1,9 +1,4 @@
 # api.tf
-#
-# Chat API: POST /chat, for signed-in users. The Lambda checks the group.
-# Send the Cognito ID token in the Authorization header.
-#
-# No CORS: the UI and the API will share one CloudFront address.
 
 resource "aws_api_gateway_rest_api" "main" {
   # checkov:skip=CKV_AWS_237:Brief downtime is fine in dev if the API is replaced
@@ -54,7 +49,6 @@ resource "aws_lambda_permission" "api" {
   source_arn    = "${aws_api_gateway_rest_api.main.execution_arn}/*/POST/chat"
 }
 
-# Errors raised by API Gateway itself, in the same format as the Lambda: {"error": "..."}
 resource "aws_api_gateway_gateway_response" "error" {
   for_each = toset(["DEFAULT_4XX", "DEFAULT_5XX"])
 
@@ -76,8 +70,6 @@ resource "aws_api_gateway_gateway_response" "error" {
 resource "aws_api_gateway_deployment" "main" {
   rest_api_id = aws_api_gateway_rest_api.main.id
 
-  # A deployment is a snapshot: make a new one whenever the API changes.
-  # Only settings from this file: whole resources include values that change after they are created.
   triggers = {
     redeploy = sha1(jsonencode([
       aws_api_gateway_authorizer.cognito.id,
@@ -92,7 +84,6 @@ resource "aws_api_gateway_deployment" "main" {
     ]))
   }
 
-  # References above don't cover every setting, so wait for all of them.
   depends_on = [
     aws_api_gateway_integration.chat,
     aws_api_gateway_gateway_response.error,
@@ -103,19 +94,41 @@ resource "aws_api_gateway_deployment" "main" {
   }
 }
 
-resource "aws_api_gateway_stage" "main" {
-  # checkov:skip=CKV_AWS_73:Tracing belongs to the logging phase
-  # checkov:skip=CKV_AWS_76:Access logs belong to the logging phase (account-wide role, shared with other projects)
-  # checkov:skip=CKV_AWS_120:Chat answers must not be cached
-  # checkov:skip=CKV2_AWS_4:Access logs belong to the logging phase
-  # checkov:skip=CKV2_AWS_29:WAF not needed for dev, the API requires sign-in
-  # checkov:skip=CKV2_AWS_51:Users authenticate with Cognito, not client certificates
-  rest_api_id   = aws_api_gateway_rest_api.main.id
-  deployment_id = aws_api_gateway_deployment.main.id
-  stage_name    = "api"
+resource "aws_cloudwatch_log_group" "api" {
+  # checkov:skip=CKV_AWS_338:60-day retention, same as the invocation logs
+  name              = "/aws/apigateway/${local.name_prefix}-api"
+  retention_in_days = 60
+  kms_key_id        = data.aws_kms_alias.logs.target_key_arn
 }
 
-# Shared by all users. Protects the model quota and the cost.
+resource "aws_api_gateway_stage" "main" {
+  # checkov:skip=CKV_AWS_120:Chat answers must not be cached
+  # checkov:skip=CKV2_AWS_4:Access logs only, execution logs would add an unmanaged log group
+  # checkov:skip=CKV2_AWS_29:WAF not needed for dev, the API requires sign-in
+  # checkov:skip=CKV2_AWS_51:Users authenticate with Cognito, not client certificates
+  rest_api_id          = aws_api_gateway_rest_api.main.id
+  deployment_id        = aws_api_gateway_deployment.main.id
+  stage_name           = "api"
+  xray_tracing_enabled = true
+
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.api.arn
+    format = jsonencode({
+      requestId          = "$context.requestId"
+      userId             = "$context.authorizer.claims.sub"
+      callerIp           = "$context.identity.sourceIp"
+      requestTime        = "$context.requestTime"
+      httpMethod         = "$context.httpMethod"
+      path               = "$context.path"
+      status             = "$context.status"
+      latencyMs          = "$context.responseLatency"
+      integrationLatency = "$context.integration.latency"
+      error              = "$context.error.message"
+      integrationError   = "$context.integration.error"
+    })
+  }
+}
+
 resource "aws_api_gateway_method_settings" "all" {
   # checkov:skip=CKV_AWS_225:Chat answers must not be cached
   # checkov:skip=CKV_AWS_308:Chat answers must not be cached

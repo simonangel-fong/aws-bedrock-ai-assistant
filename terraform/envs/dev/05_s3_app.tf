@@ -1,7 +1,4 @@
 # s3_app.tf
-#
-#   runbooks/   knowledge base source, uploaded from sample-data/runbooks
-#   web/        UI, served by CloudFront
 
 data "aws_caller_identity" "current" {}
 
@@ -17,7 +14,7 @@ resource "aws_s3_bucket" "app" {
   # checkov:skip=CKV_AWS_145:SSE-S3 until the project KMS key exists
   # checkov:skip=CKV2_AWS_62:No event consumers
   bucket        = "${local.name_prefix}-${local.account_id}"
-  force_destroy = true # content comes from git
+  force_destroy = true
 }
 
 resource "aws_s3_bucket_public_access_block" "app" {

@@ -29,6 +29,8 @@ from history import History
 
 ALLOWED_GROUP = "devops"
 MAX_MESSAGE_CHARS = 10_000  # room for a pasted log extract
+BLOCKED = {"input_blocked", "output_blocked"}
+METRICS_NAMESPACE = "DevOpsAssistant"
 BUSY_ERRORS = {"ThrottlingException", "ServiceUnavailableException", "ModelNotReadyException"}
 
 logger = logging.getLogger("chat")
@@ -53,6 +55,9 @@ def services():
     settings = {"knowledge_base_id": os.environ["KNOWLEDGE_BASE_ID"]}
     if os.environ.get("MODEL_ID"):
         settings["model_id"] = os.environ["MODEL_ID"]
+    if os.environ.get("GUARDRAIL_ID"):
+        settings["guardrail_id"] = os.environ["GUARDRAIL_ID"]
+        settings["guardrail_version"] = os.environ["GUARDRAIL_VERSION"]
     assistant = Assistant(
         Settings(**settings),
         retriever=boto3.client("bedrock-agent-runtime", config=config),
@@ -64,7 +69,11 @@ def services():
 
 def lambda_handler(event, context):
     started = time.monotonic()
-    log = {"request_id": (event.get("requestContext") or {}).get("requestId")}
+    request = event.get("requestContext") or {}
+    log = {
+        "request_id": request.get("requestId"),
+        "source_ip": (request.get("identity") or {}).get("sourceIp"),
+    }
     try:
         status, body = 200, chat(event, log)
     except RequestError as error:
@@ -95,21 +104,59 @@ def chat(event, log):
     log["session_id"] = session_id
 
     assistant, history = services()
-    result = assistant.answer(message, history.load(user_id, session_id))
+    metadata = {"user_id": user_id, "session_id": session_id}
+    if log["request_id"]:
+        metadata["request_id"] = log["request_id"]
+    result = assistant.answer(message, history.load(user_id, session_id), metadata)
     log |= result["usage"]
     log["citations"] = [c["id"] for c in result["citations"]]
+    log["runbooks_found"] = result["runbooks_found"]
     log["truncated"] = result["truncated"]
+    log["guardrail"] = result["guardrail"]
 
-    try:
-        history.save(user_id, session_id, message, result)
-    except (BotoCoreError, ClientError) as error:  # the user still gets the answer
-        log["save_error"], _ = describe(error)
-        logger.error(json.dumps({"request_id": log["request_id"], "error": "history not saved"}))
+    if result["guardrail"] not in BLOCKED:
+        try:
+            history.save(user_id, session_id, message, result)
+        except (BotoCoreError, ClientError) as error:  # the user still gets the answer
+            log["save_error"], _ = describe(error)
+            logger.error(json.dumps({"request_id": log["request_id"], "error": "history not saved"}))
 
+    publish_metrics(result, history_saved="save_error" not in log)
     return {
         "session_id": session_id,
         **{key: result[key] for key in ("answer", "citations", "notice", "truncated")},
     }
+
+
+def publish_metrics(result, history_saved):
+    """Print one line in CloudWatch embedded metric format. Each metric is 0 or 1."""
+    guardrail = result["guardrail"]
+    answered = guardrail not in BLOCKED
+    metrics = {
+        "CitedAnswers": answered and bool(result["citations"]),
+        "UncitedAnswers": answered and not result["citations"],
+        "NoRunbookFound": answered and result["runbooks_found"] == 0,
+        "InputBlocked": guardrail == "input_blocked",
+        "OutputBlocked": guardrail == "output_blocked",
+        "OutputMasked": guardrail == "output_masked",
+        "TruncatedAnswers": result["truncated"],
+        "HistorySaveErrors": not history_saved,
+    }
+    line = {
+        "_aws": {
+            "Timestamp": int(time.time() * 1000),
+            "CloudWatchMetrics": [
+                {
+                    "Namespace": METRICS_NAMESPACE,
+                    "Dimensions": [["FunctionName"]],
+                    "Metrics": [{"Name": name, "Unit": "Count"} for name in metrics],
+                }
+            ],
+        },
+        "FunctionName": os.environ.get("AWS_LAMBDA_FUNCTION_NAME", "local"),
+        **{name: int(value) for name, value in metrics.items()},
+    }
+    print(json.dumps(line), flush=True)
 
 
 def authorize(event, log):
