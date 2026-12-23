@@ -21,7 +21,7 @@
 
 | #   | Task                     | Goal                                                              | Status |
 | --- | ------------------------ | ----------------------------------------------------------------- | ------ |
-| T1  | Release phases 4 to 6    | merged to `master`; pipeline plans show no changes in both roots  |        |
+| T1  | Release phases 4 to 6    | merged to `master`; pipeline plans show no changes in both roots  | Done   |
 | T2  | Show plan before merge   | plan of the changed roots on each pull request, read-only role    |        |
 | T3  | Add deploy check         | after each deploy: cited answer, blocked question, logs arriving  |        |
 | T4  | Rebuild dev in pipeline  | destroy and apply dev with `gh-dev` only; missing permissions fixed |        |
@@ -32,13 +32,11 @@
 
 | Area               | State                                                                          |
 | ------------------ | ------------------------------------------------------------------------------ |
-| Pipelines          | code check, apply and destroy exist                                            |
-| Phases 4 to 6      | applied locally, not merged: `master` is behind the deployed resources         |
-| Platform approval  | given before the plan runs, so the reviewer can't see the changes              |
+| Pipelines          | code check, plan, apply and destroy                                            |
+| Phases 4 to 6      | released through the pipeline, no changes in both roots                        |
+| Platform approval  | given before the apply job plans; the plan is shown on the pull request (T2)   |
 | Deploy check       | none; `tests/live/check_chat.py` is run by hand                                |
 | `gh-dev`           | not yet tested creating the guardrail, encrypted logs, dashboard and alarms    |
-
-- Until T1 is merged, don't run `cd-terraform-apply` by hand: it would apply the old `master` and undo phases 4 to 6
 
 ---
 

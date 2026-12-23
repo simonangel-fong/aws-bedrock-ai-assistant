@@ -118,13 +118,13 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
       "iam:ListRolePolicies",
       "iam:ListAttachedRolePolicies",
     ]
-    resources = concat(values(local.role_arn), values(local.eval_role_arn), [local.cost_report_role_arn])
+    resources = concat(values(local.role_arn), values(local.eval_role_arn), [local.cost_report_role_arn, local.plan_role_arn])
   }
 
   statement {
     sid       = "ReadCiPolicies"
     actions   = ["iam:GetPolicy", "iam:GetPolicyVersion", "iam:ListPolicyVersions"]
-    resources = concat(values(local.policy_arn), values(local.eval_policy_arn))
+    resources = concat(values(local.policy_arn), values(local.eval_policy_arn), [local.plan_policy_arn])
   }
 
   statement {

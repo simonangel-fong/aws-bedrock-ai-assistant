@@ -13,6 +13,11 @@ output "gh_role_eval_arn" {
   value       = aws_iam_role.eval["gh-eval"].arn
 }
 
+output "gh_role_plan_arn" {
+  description = "GitHub variable AWS_ROLE_PLAN_ARN (repository)"
+  value       = aws_iam_role.gh_plan.arn
+}
+
 output "bedrock_role_eval_arn" {
   description = "Service role for Bedrock model evaluation jobs"
   value       = aws_iam_role.eval["bedrock-eval"].arn
