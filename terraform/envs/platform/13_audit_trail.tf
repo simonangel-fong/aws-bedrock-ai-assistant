@@ -5,6 +5,8 @@ locals {
   audit_trail_arn      = "arn:aws:cloudtrail:${local.region}:${local.account_id}:trail/${local.audit_trail_name}"
   audit_log_prefix     = "cloudtrail"
   audit_retention_days = 365
+
+  chat_table_arn = "arn:aws:dynamodb:${local.region}:${local.account_id}:table/${local.dev_prefix}-chat"
 }
 
 # ##############################
@@ -50,6 +52,49 @@ resource "aws_cloudtrail" "audit" {
     field_selector {
       field      = "eventName"
       not_equals = ["PutObject"]
+    }
+  }
+
+  advanced_event_selector {
+    name = "Chat log uploads"
+
+    field_selector {
+      field  = "eventCategory"
+      equals = ["Data"]
+    }
+
+    field_selector {
+      field  = "resources.type"
+      equals = ["AWS::S3::Object"]
+    }
+
+    field_selector {
+      field       = "resources.ARN"
+      starts_with = ["${local.log_bucket_arn}/${local.bedrock_log_prefix}/"]
+    }
+
+    field_selector {
+      field  = "eventName"
+      equals = ["PutObject"]
+    }
+  }
+
+  advanced_event_selector {
+    name = "Chat table"
+
+    field_selector {
+      field  = "eventCategory"
+      equals = ["Data"]
+    }
+
+    field_selector {
+      field  = "resources.type"
+      equals = ["AWS::DynamoDB::Table"]
+    }
+
+    field_selector {
+      field       = "resources.ARN"
+      starts_with = ["${local.chat_table_arn}"]
     }
   }
 

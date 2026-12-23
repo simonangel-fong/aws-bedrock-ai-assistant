@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from boto3.dynamodb.conditions import Attr, Key
 
-RETENTION_SECONDS = 90 * 24 * 3600
+RETENTION_SECONDS = 60 * 24 * 3600
 MAX_EXCHANGES = 5  # sent to the model with each question
 
 

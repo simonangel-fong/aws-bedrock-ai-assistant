@@ -116,6 +116,7 @@ resource "aws_api_gateway_stage" "main" {
     format = jsonencode({
       requestId          = "$context.requestId"
       userId             = "$context.authorizer.claims.sub"
+      callerIp           = "$context.identity.sourceIp"
       requestTime        = "$context.requestTime"
       httpMethod         = "$context.httpMethod"
       path               = "$context.path"

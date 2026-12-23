@@ -110,9 +110,9 @@ resource "aws_iam_role_policy" "chat" {
 # Lambda
 # ##############################
 resource "aws_cloudwatch_log_group" "chat" {
-  # checkov:skip=CKV_AWS_338:Short retention is enough for dev
+  # checkov:skip=CKV_AWS_338:60-day retention, same as the invocation logs
   name              = "/aws/lambda/${local.chat_name}"
-  retention_in_days = 30
+  retention_in_days = 60
   kms_key_id        = data.aws_kms_alias.logs.target_key_arn
 }
 

@@ -99,6 +99,17 @@ def test_existing_session_is_loaded_for_the_token_user(fakes):
     assert fakes[1].loaded == [("user-1", SESSION)]
 
 
+@pytest.mark.parametrize(("groups", "status"), [("devops", 200), ("clinician", 403)])
+def test_user_ip_is_logged(fakes, caplog, groups, status):
+    context = {
+        "identity": {"sourceIp": "203.0.113.7"},
+        "authorizer": {"claims": {"sub": "user-1", "cognito:groups": groups}},
+    }
+    with caplog.at_level(logging.INFO):
+        assert call(requestContext=context, headers={"X-Forwarded-For": "1.2.3.4"})[0] == status
+    assert json.loads(caplog.records[-1].message)["source_ip"] == "203.0.113.7"
+
+
 @pytest.mark.parametrize("groups", ["devops", "clinician,devops"])
 def test_devops_group_is_allowed(fakes, groups):
     assert call(groups=groups)[0] == 200

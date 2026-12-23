@@ -69,7 +69,11 @@ def services():
 
 def lambda_handler(event, context):
     started = time.monotonic()
-    log = {"request_id": (event.get("requestContext") or {}).get("requestId")}
+    request = event.get("requestContext") or {}
+    log = {
+        "request_id": request.get("requestId"),
+        "source_ip": (request.get("identity") or {}).get("sourceIp"),
+    }
     try:
         status, body = 200, chat(event, log)
     except RequestError as error:
