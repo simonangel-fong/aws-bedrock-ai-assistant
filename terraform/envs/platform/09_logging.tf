@@ -110,6 +110,35 @@ data "aws_iam_policy_document" "log_key" {
   }
 
   statement {
+    sid       = "AthenaEncryptsResults"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["encryption.athena.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = [local.audit_workgroup_arn]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "kms:EncryptionContext:aws:athena:arn"
+      values   = [local.audit_workgroup_arn]
+    }
+  }
+
+  statement {
     sid       = "AlertsEncrypt"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
     resources = ["*"]

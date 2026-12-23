@@ -63,6 +63,13 @@ data "aws_iam_policy_document" "dev_guardrails" {
   }
 
   statement {
+    sid         = "DenyAuditQueries"
+    effect      = "Deny"
+    not_actions = ["athena:Get*", "athena:List*", "glue:Get*", "glue:List*"]
+    resources   = concat([local.audit_workgroup_arn], local.audit_glue_arns)
+  }
+
+  statement {
     sid         = "DenyLogKey"
     effect      = "Deny"
     not_actions = ["kms:Describe*", "kms:Get*", "kms:List*"]

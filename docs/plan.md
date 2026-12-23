@@ -22,7 +22,7 @@ Principle: make it work first. Cost is the critical factor. Detailed decisions a
 | DevOps assistant feature | DevOps backend; UI                           | runbooks; DevOps backend; UI                      | Done     |
 | Logging & guardrail      | log inputs and responses; input/output guard | invocation logs; guardrail                        | Done     |
 | Admin: metrics & cost    | app metrics; cost monitoring                 | metrics dashboard; cost dashboard; monthly report | Done     |
-| Audit access             | read-only audit trail                        | audit role; activity trail (who, what, when)      |          |
+| Audit access             | read-only audit trail                        | activity trail (who, what, when); IAM design      |          |
 | CI/CD workflow           | deploy all changes through the pipeline      | logging, guardrail, metrics and audit in CI/CD    |          |
 | Cleanup & docs           | remove out-of-scope parts; concise docs      | README; design page; demo                         |          |
 | Evaluation (optional)    | model, prompt and RAG evaluation             | after the core features are complete              | Optional |

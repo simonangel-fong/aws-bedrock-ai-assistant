@@ -177,6 +177,24 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
   }
 
   statement {
+    sid       = "ReadAuditTables"
+    actions   = ["glue:GetDatabase", "glue:GetTable", "glue:GetTags"]
+    resources = concat(["arn:aws:glue:${local.region}:${local.account_id}:catalog"], local.audit_glue_arns)
+  }
+
+  statement {
+    sid       = "ReadAuditQueries"
+    actions   = ["athena:GetNamedQuery", "athena:GetWorkGroup", "athena:ListTagsForResource"]
+    resources = [local.audit_workgroup_arn]
+  }
+
+  statement {
+    sid       = "ListRegions"
+    actions   = ["ec2:DescribeRegions"]
+    resources = ["*"]
+  }
+
+  statement {
     sid       = "ReadCostCategories"
     actions   = ["ce:DescribeCostCategoryDefinition", "ce:ListTagsForResource"]
     resources = ["arn:aws:ce::${local.account_id}:costcategory/*"]
