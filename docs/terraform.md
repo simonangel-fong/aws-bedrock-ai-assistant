@@ -18,7 +18,7 @@
 - Permissions boundary
   - gh-dev-boundary: upper limit for every role gh-dev creates (all services except IAM, same denies). gh-dev can't change or remove it
 
-Changes to gh-platform itself and to the evaluation roles and project bucket are applied locally by an admin, before merging.
+Changes to gh-platform itself, the evaluation roles, the project bucket, the cost tracking and the alert topic and budget are applied locally by an admin, before merging.
 
 ---
 

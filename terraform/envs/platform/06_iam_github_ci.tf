@@ -118,7 +118,7 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
       "iam:ListRolePolicies",
       "iam:ListAttachedRolePolicies",
     ]
-    resources = concat(values(local.role_arn), values(local.eval_role_arn))
+    resources = concat(values(local.role_arn), values(local.eval_role_arn), [local.cost_report_role_arn])
   }
 
   statement {
@@ -155,6 +155,36 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
   statement {
     sid       = "ReadModelLogging"
     actions   = ["bedrock:GetModelInvocationLoggingConfiguration"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ReadCostCategories"
+    actions   = ["ce:DescribeCostCategoryDefinition", "ce:ListTagsForResource"]
+    resources = ["arn:aws:ce::${local.account_id}:costcategory/*"]
+  }
+
+  statement {
+    sid       = "ReadCostDashboard"
+    actions   = ["cloudformation:DescribeStacks", "cloudformation:GetTemplate"]
+    resources = ["arn:aws:cloudformation:us-east-1:${local.account_id}:stack/${local.cost_dashboard_name}/*"]
+  }
+
+  statement {
+    sid       = "ReadAlertTopic"
+    actions   = ["sns:GetTopicAttributes", "sns:ListTagsForResource"]
+    resources = ["arn:aws:sns:${local.region}:${local.account_id}:${local.alert_topic_name}"]
+  }
+
+  statement {
+    sid       = "ReadBudget"
+    actions   = ["budgets:ViewBudget", "budgets:ListTagsForResource"]
+    resources = ["arn:aws:budgets::${local.account_id}:budget/${local.project_budget_name}"]
+  }
+
+  statement {
+    sid       = "ListCostTags"
+    actions   = ["ce:ListCostAllocationTags"]
     resources = ["*"]
   }
 

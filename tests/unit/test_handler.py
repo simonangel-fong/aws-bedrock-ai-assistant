@@ -17,6 +17,7 @@ SECRET = "secret-question-text"
 RESULT = {
     "answer": "secret-answer-text [RB-001]",
     "citations": [{"id": "RB-001", "title": "T"}],
+    "runbooks_found": 1,
     "notice": None,
     "truncated": False,
     "usage": {"inputTokens": 1, "outputTokens": 2},
@@ -195,3 +196,59 @@ def test_masked_answer_is_saved(fakes):
     fakes[0].result = RESULT | {"answer": "Mail {EMAIL}", "guardrail": "output_masked"}
     call()
     assert fakes[1].saved[0][3]["answer"] == "Mail {EMAIL}"
+
+
+def published(capsys):
+    """Return the names of the metrics set to 1, and the printed line."""
+    line = capsys.readouterr().out
+    data = json.loads(line)
+    (directive,) = data["_aws"]["CloudWatchMetrics"]
+    assert directive["Namespace"] == "DevOpsAssistant"
+    assert directive["Dimensions"] == [["FunctionName"]]
+    names = [metric["Name"] for metric in directive["Metrics"]]
+    assert len(names) == 8
+    assert {data[name] for name in names} <= {0, 1}
+    return {name for name in names if data[name]}, line
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, {"CitedAnswers"}),
+        ({"citations": []}, {"UncitedAnswers"}),
+        ({"citations": [], "runbooks_found": 0}, {"UncitedAnswers", "NoRunbookFound"}),
+        (
+            {"citations": [], "runbooks_found": None, "guardrail": "input_blocked"},
+            {"InputBlocked"},
+        ),
+        (
+            {"citations": [], "runbooks_found": None, "guardrail": "output_blocked"},
+            {"OutputBlocked"},
+        ),
+        ({"guardrail": "output_masked"}, {"CitedAnswers", "OutputMasked"}),
+        ({"truncated": True}, {"CitedAnswers", "TruncatedAnswers"}),
+    ],
+)
+def test_metrics_match_the_outcome(fakes, capsys, changes, expected):
+    fakes[0].result = RESULT | changes
+    call()
+    assert published(capsys)[0] == expected
+
+
+def test_failed_save_is_counted(fakes, capsys):
+    fakes[1].save_error = client_error("AccessDeniedException")
+    call()
+    assert published(capsys)[0] == {"CitedAnswers", "HistorySaveErrors"}
+
+
+def test_failed_request_publishes_no_metrics(fakes, capsys):
+    fakes[0].error = RuntimeError(SECRET)
+    call()
+    assert capsys.readouterr().out == ""
+
+
+def test_metrics_have_no_user_or_chat_text(fakes, capsys):
+    call()
+    _, line = published(capsys)
+    for text in ("user-1", SECRET, "secret-answer-text"):
+        assert text not in line

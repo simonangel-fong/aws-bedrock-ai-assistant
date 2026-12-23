@@ -74,6 +74,23 @@ data "aws_iam_policy_document" "log_key" {
       values   = ["arn:aws:logs:${local.region}:${local.account_id}:log-group:*"]
     }
   }
+
+  statement {
+    sid       = "AlertsEncrypt"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com", "budgets.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+  }
 }
 
 # KMS key

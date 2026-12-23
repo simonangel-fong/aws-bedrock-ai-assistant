@@ -56,6 +56,7 @@ def test_cites_only_the_runbooks_used():
     model = FakeModel("Restart it [RB-001].")
     answer = ask(FakeRetriever([result(1, 0.9), result(2, 0.8)]), model)
     assert answer["citations"] == [{"id": "RB-001", "title": "Title 1"}]
+    assert answer["runbooks_found"] == 2
     assert answer["notice"] is None
 
 
@@ -64,6 +65,7 @@ def test_weak_matches_are_not_sent_and_answer_is_labelled():
     answer = ask(FakeRetriever([result(1, 0.6)]), model)
     assert "RB-001" not in sent_prompt(model)
     assert answer["citations"] == []
+    assert answer["runbooks_found"] == 0
     assert answer["notice"] == NOT_FROM_RUNBOOKS
 
 

@@ -57,3 +57,8 @@ output "guardrail_version" {
   description = "Published guardrail version"
   value       = aws_bedrock_guardrail_version.main.version
 }
+
+output "metrics_dashboard_url" {
+  description = "Metrics dashboard for the admin"
+  value       = "https://${local.region}.console.aws.amazon.com/cloudwatch/home?region=${local.region}#dashboards/dashboard/${aws_cloudwatch_dashboard.metrics.dashboard_name}"
+}

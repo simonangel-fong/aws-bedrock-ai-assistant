@@ -70,6 +70,7 @@ class Assistant:
         return {
             "answer": text,
             "citations": citations,
+            "runbooks_found": len(runbooks),
             "notice": None if citations else NOT_FROM_RUNBOOKS,
             "truncated": response["stopReason"] == "max_tokens",
             "usage": usage(response["usage"]),
@@ -138,6 +139,7 @@ def blocked(message, guardrail, model_usage=None):
     return {
         "answer": message,
         "citations": [],
+        "runbooks_found": None,
         "notice": None,
         "truncated": False,
         "usage": usage(model_usage),
