@@ -94,9 +94,9 @@ for FILE in $(aws s3api list-objects-v2 --bucket "$BUCKET" \
 done | jq -c '.Records[] | select(.eventName == "GetObject" or .eventName == "PutBucketPolicy")
   | [.userIdentity.arn, .eventName, .requestParameters.key, .eventTime, .sourceIPAddress]'
 
-# ["arn:aws:iam::099139718958:user/wenhaofang","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0150Z_eNQvy8BvHUQ1FOWx.json.gz","2026-12-23T02:04:03Z","99.242.65.224"]
-# ["arn:aws:iam::099139718958:user/wenhaofang","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0155Z_pDh0iGX8M1vIpZMs.json.gz","2026-12-23T02:04:04Z","99.242.65.224"]
-# ["arn:aws:iam::099139718958:user/wenhaofang","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0205Z_nUqkvWiIS2Lg8mnS.json.gz","2026-12-23T02:04:07Z","99.242.65.224"]
+# ["arn:aws:iam::099139718958:user/admin-user","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0150Z_eNQvy8BvHUQ1FOWx.json.gz","2026-12-23T02:04:03Z","203.0.113.10"]
+# ["arn:aws:iam::099139718958:user/admin-user","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0155Z_pDh0iGX8M1vIpZMs.json.gz","2026-12-23T02:04:04Z","203.0.113.10"]
+# ["arn:aws:iam::099139718958:user/admin-user","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0205Z_nUqkvWiIS2Lg8mnS.json.gz","2026-12-23T02:04:07Z","203.0.113.10"]
 
 # 5. Bedrock logs still arrive: a file newer than the test
 aws s3api list-objects-v2   \
@@ -161,7 +161,7 @@ aws logs filter-log-events  \
     --query 'events[].message'  \
     --output text
 
-# [INFO]  2026-12-23T03:19:21.616Z        379afad7-73e6-4a37-8600-383bfcfb3873    {"request_id": "4b19473d-795f-42d4-a73c-c679a7dd61a5", "source_ip": "99.242.65.224", "user_id": "ac9d8578-00f1-7080-6d54-b64ec0ac1a53", "session_id": "708d562a-95d0-4007-9e1f-b499445a729d", "inputTokens": 970, "outputTokens": 653, "citations": ["RB-001"], "runbooks_found": 1, "truncated": false, "guardrail": null, "status": 200, "duration_ms": 4719}
+# [INFO]  2026-12-23T03:19:21.616Z        379afad7-73e6-4a37-8600-383bfcfb3873    {"request_id": "4b19473d-795f-42d4-a73c-c679a7dd61a5", "source_ip": "203.0.113.10", "user_id": "ac9d8578-00f1-7080-6d54-b64ec0ac1a53", "session_id": "708d562a-95d0-4007-9e1f-b499445a729d", "inputTokens": 970, "outputTokens": 653, "citations": ["RB-001"], "runbooks_found": 1, "truncated": false, "guardrail": null, "status": 200, "duration_ms": 4719}
 
 # same request ID, same IP
 aws logs filter-log-events  \
@@ -170,7 +170,7 @@ aws logs filter-log-events  \
     --query 'events[].message'  \
     --output text
 
-# {"callerIp":"99.242.65.224","error":"-","httpMethod":"POST","integrationError":"-","integrationLatency":"5089","latencyMs":"5093","path":"/api/chat","requestId":"4b19473d-795f-42d4-a73c-c679a7dd61a5","requestTime":"23/Dec/2026:03:19:16 +0000","status":"200","userId":"ac9d8578-00f1-7080-6d54-b64ec0ac1a53"}
+# {"callerIp":"203.0.113.10","error":"-","httpMethod":"POST","integrationError":"-","integrationLatency":"5089","latencyMs":"5093","path":"/api/chat","requestId":"4b19473d-795f-42d4-a73c-c679a7dd61a5","requestTime":"23/Dec/2026:03:19:16 +0000","status":"200","userId":"ac9d8578-00f1-7080-6d54-b64ec0ac1a53"}
 
 # a new Bedrock log file, a few minutes later
 BUCKET=$(terraform -chdir=terraform/envs/platform output -raw log_bucket_name)
@@ -187,7 +187,7 @@ aws s3api list-objects-v2   \
 curl -s -X POST "$(terraform -chdir=terraform/envs/dev output -raw web_url)api/chat" \
   -H "X-Forwarded-For: 1.2.3.4" -d '{"message": ""}'
 
-# {"callerIp":"99.242.65.224","error":"Unauthorized", ... "path":"/api/chat","requestTime":"23/Dec/2026:03:27:08 +0000","status":"401","userId":"-"}
+# {"callerIp":"203.0.113.10","error":"Unauthorized", ... "path":"/api/chat","requestTime":"23/Dec/2026:03:27:08 +0000","status":"401","userId":"-"}
 
 # 5. read the chat table, then find it in the trail about 15 minutes later
 aws dynamodb scan   \
