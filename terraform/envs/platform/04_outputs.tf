@@ -24,7 +24,7 @@ output "project_bucket_name" {
 }
 
 output "log_bucket_name" {
-  description = "Log bucket: model inputs and responses"
+  description = "Log bucket: model inputs and responses, audit trail"
   value       = aws_s3_bucket.logs.id
 }
 
@@ -46,4 +46,9 @@ output "alert_topic_arn" {
 output "cost_report_arn" {
   description = "Monthly cost report, used to run it by hand"
   value       = aws_cloudformation_stack.cost_dashboard.outputs["ReportArn"]
+}
+
+output "audit_trail_arn" {
+  description = "CloudTrail trail: account activity and log bucket access"
+  value       = aws_cloudtrail.audit.arn
 }

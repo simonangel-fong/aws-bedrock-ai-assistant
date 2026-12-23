@@ -8,7 +8,6 @@
   - [Cost dashboard](#cost-dashboard)
   - [Alerts](#alerts)
   - [Monthly report](#monthly-report)
-  - [Decisions](#decisions)
 
 ---
 
@@ -250,14 +249,3 @@ aws bcm-dashboards execute-scheduled-report \
 ```
 
 ---
-
-## Decisions
-
-**Dashboards**
-
-- Two dashboards: metrics (is it working now?) and cost (what do we spend?)
-- Not chosen: Grafana Cloud (extra vendor, data location to check), custom page (most work)
-
-**To check**
-
-- Guardrail and Knowledge Base costs are covered by the tag

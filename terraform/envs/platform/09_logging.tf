@@ -76,6 +76,40 @@ data "aws_iam_policy_document" "log_key" {
   }
 
   statement {
+    sid       = "CloudTrailEncrypts"
+    actions   = ["kms:GenerateDataKey*", "kms:Decrypt"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudtrail.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.audit_trail_arn]
+    }
+  }
+
+  statement {
+    sid       = "CloudTrailDescribesKey"
+    actions   = ["kms:DescribeKey"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudtrail.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.audit_trail_arn]
+    }
+  }
+
+  statement {
     sid       = "AlertsEncrypt"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
     resources = ["*"]
@@ -200,6 +234,46 @@ data "aws_iam_policy_document" "log_bucket" {
       values   = ["arn:aws:bedrock:${local.region}:${local.account_id}:*"]
     }
   }
+
+  statement {
+    sid       = "CloudTrailChecksBucket"
+    actions   = ["s3:GetBucketAcl"]
+    resources = [local.log_bucket_arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudtrail.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.audit_trail_arn]
+    }
+  }
+
+  statement {
+    sid       = "CloudTrailWritesLogs"
+    actions   = ["s3:PutObject"]
+    resources = ["${local.log_bucket_arn}/${local.audit_log_prefix}/AWSLogs/${local.account_id}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudtrail.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.audit_trail_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:x-amz-acl"
+      values   = ["bucket-owner-full-control"]
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "logs" {
@@ -216,7 +290,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs" {
   bucket = aws_s3_bucket.logs.id
 
   rule {
-    id     = "retention"
+    id     = "cleanup"
     status = "Enabled"
 
     filter {}
@@ -228,9 +302,31 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs" {
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
     }
+  }
+
+  rule {
+    id     = "chat-retention"
+    status = "Enabled"
+
+    filter {
+      prefix = "${local.bedrock_log_prefix}/"
+    }
 
     expiration {
       days = local.log_retention_days
+    }
+  }
+
+  rule {
+    id     = "audit-retention"
+    status = "Enabled"
+
+    filter {
+      prefix = "${local.audit_log_prefix}/"
+    }
+
+    expiration {
+      days = local.audit_retention_days
     }
   }
 

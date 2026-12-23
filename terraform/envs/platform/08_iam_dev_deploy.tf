@@ -56,6 +56,13 @@ data "aws_iam_policy_document" "dev_guardrails" {
   }
 
   statement {
+    sid         = "DenyAuditTrail"
+    effect      = "Deny"
+    not_actions = ["cloudtrail:Describe*", "cloudtrail:Get*", "cloudtrail:List*"]
+    resources   = [local.audit_trail_arn]
+  }
+
+  statement {
     sid         = "DenyLogKey"
     effect      = "Deny"
     not_actions = ["kms:Describe*", "kms:Get*", "kms:List*"]

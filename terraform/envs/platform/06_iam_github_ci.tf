@@ -159,6 +159,24 @@ data "aws_iam_policy_document" "platform_iam_mngt" {
   }
 
   statement {
+    sid = "ReadAuditTrail"
+    actions = [
+      "cloudtrail:GetEventSelectors",
+      "cloudtrail:GetInsightSelectors",
+      "cloudtrail:GetTrail",
+      "cloudtrail:GetTrailStatus",
+      "cloudtrail:ListTags",
+    ]
+    resources = [local.audit_trail_arn]
+  }
+
+  statement {
+    sid       = "ListTrails"
+    actions   = ["cloudtrail:DescribeTrails"]
+    resources = ["*"]
+  }
+
+  statement {
     sid       = "ReadCostCategories"
     actions   = ["ce:DescribeCostCategoryDefinition", "ce:ListTagsForResource"]
     resources = ["arn:aws:ce::${local.account_id}:costcategory/*"]
