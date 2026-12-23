@@ -20,6 +20,28 @@ Jobs:
 
 ---
 
+### Terraform plan
+
+Name: ci-terraform-plan
+Trigger event:
+- pr on master, from this repo only (forks get no AWS access)
+Permission: contents read, id-token write (AWS OIDC)
+Concurrency:
+- a new push to the pr cancels the running plan
+Jobs:
+   changes:
+   - checkout
+   - check which roots changed: same rules as the apply, or both if this workflow changed
+   plan: one job per changed root
+   - checkout
+   - aws oidc plan-role (read-only)
+   - terraform plan, without state lock
+   - show the plan in the run summary (public), with a warning if resources are destroyed or replaced
+
+Not a required check yet.
+
+---
+
 ### Terraform apply
 
 Name: cd-terraform-apply
@@ -97,6 +119,7 @@ Jobs:
 | `gh-platform` | Role to apply resources at platform level  |
 | `gh-dev`      | Role to apply resources in dev environment |
 | `gh-eval`     | Role to run the model evaluation           |
+| `gh-plan`     | Read-only role to plan pull requests       |
 
 ---
 
@@ -160,6 +183,7 @@ gh api -X POST repos/$REPO/environments/eval/deployment-branch-policies -f name=
 | `AWS_REGION`            | `ca-central-1`                |             |
 | `TF_STATE_BUCKET`       | Central state bucket name     |             |
 | `TF_STATE_REGION`       | Central state bucket region   |             |
+| `AWS_ROLE_PLAN_ARN`     | Output `gh_role_plan_arn`     |             |
 | `AWS_ROLE_PLATFORM_ARN` | Output `gh_role_platform_arn` | `platform`  |
 | `AWS_ROLE_DEV_ARN`      | Output `gh_role_dev_arn`      | `dev`       |
 | `AWS_ROLE_EVAL_ARN`     | Output `gh_role_eval_arn`     | `eval`      |
@@ -179,6 +203,7 @@ gh variable set AWS_ACCOUNT_ID      --body "$AWS_ACCOUNT_ID"
 gh variable set AWS_REGION          --body "$AWS_REGION"
 gh variable set TF_STATE_BUCKET     --body "$TF_STATE_BUCKET"
 gh variable set TF_STATE_REGION     --body "$TF_STATE_REGION"
+gh variable set AWS_ROLE_PLAN_ARN   --body "$(terraform -chdir=terraform/envs/platform output -raw gh_role_plan_arn)"
 
 # env: platform
 TF_PLATFORM=terraform/envs/platform
