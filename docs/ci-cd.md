@@ -1,5 +1,22 @@
 # CI/CD
 
+- [CI/CD](#cicd)
+  - [Pipelines](#pipelines)
+    - [Code quality check](#code-quality-check)
+    - [Terraform plan](#terraform-plan)
+    - [Terraform apply](#terraform-apply)
+    - [Terraform destroy](#terraform-destroy)
+    - [Model evaluation](#model-evaluation)
+  - [AWS Role for GitHub pipelines](#aws-role-for-github-pipelines)
+  - [GitHub Setup](#github-setup)
+    - [Environment](#environment)
+    - [Variables \& Secrets](#variables--secrets)
+    - [Repo rules](#repo-rules)
+  - [Git action](#git-action)
+    - [Commit](#commit)
+    - [Create PR](#create-pr)
+    - [Trigger workflow run manually](#trigger-workflow-run-manually)
+
 ## Pipelines
 
 ### Code quality check
@@ -305,13 +322,17 @@ gh run list --workflow ci-terraform-plan.yml --limit 1 --json databaseId --jq '.
 # get the summary page for a GitHub Actions workflow run
 gh run view --web "<run_id>"
 
+# merge
+gh pr merge --squash
+
+
 ```
 
 ---
 
 ### Trigger workflow run manually
 
-- Check workflow
+- Check code check workflow
 
 ```sh
 # run code check run
@@ -327,10 +348,28 @@ gh run watch 50674384977
 # Run ci-code-check (50674384977) has already completed with 'success'
 ```
 
+
+```sh
+# manually run apply
+gh workflow run cd-terraform-apply.yml --ref master
+
+# get run id
+RUN=$(gh run list --workflow cd-terraform-apply.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')
+
+gh run watch "$RUN"
+```
+
 - Destroy
 
 ```sh
 # run destroy workflow manually
-gh workflow run cd-terraform-destroy.yml -f destroy_dev="destroy dev"
-# destroy dev
+gh workflow run cd-terraform-destroy.yml --ref master -f destroy_dev="destroy dev"
+
+# get run id
+RUN=$(gh run list --workflow cd-terraform-destroy.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')
+
+gh run watch "$RUN"
+
+# get status
+gh run list --workflow="cd-terraform-destroy.yml"
 ```
