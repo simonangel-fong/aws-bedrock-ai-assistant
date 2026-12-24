@@ -167,3 +167,12 @@ jobs:
           jq '{status, statistics, failureReasons}' <<< "$result"
           # A job can complete although some documents failed.
           [ "$status" = COMPLETE ] && [ "$(jq .statistics.numberOfDocumentsFailed <<< "$result")" = 0 ]
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: check deploy
+        timeout-minutes: 15
+        run: |
+          CHAT_FUNCTION=$(terraform output -raw chat_function_name)
+          CHAT_TABLE=$(terraform output -raw chat_table_name)
+          WEB_URL=$(terraform output -raw web_url)
+          export CHAT_FUNCTION CHAT_TABLE WEB_URL
+          uv run "$GITHUB_WORKSPACE/tests/live/check_deploy.py"

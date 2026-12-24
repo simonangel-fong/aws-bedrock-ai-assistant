@@ -68,6 +68,7 @@ Jobs:
    - save plan artifact (text only: the repo is public)
    - terraform apply (includes the backend, the UI and the runbooks)
    - index runbooks in the knowledge base
+   - check deploy: web page, API sign-in, cited answer, blocked question, logs. A failure fails the run, no automatic rollback
 
 ---
 
@@ -177,18 +178,18 @@ gh api -X POST repos/$REPO/environments/eval/deployment-branch-policies -f name=
 
 ### Variables & Secrets
 
-| Variable                | Value                         | Environment |
-| ----------------------- | ----------------------------- | ----------- |
-| `AWS_ACCOUNT_ID`        | Target AWS account ID         |             |
-| `AWS_REGION`            | `ca-central-1`                |             |
-| `TF_STATE_BUCKET`       | Central state bucket name     |             |
-| `TF_STATE_REGION`       | Central state bucket region   |             |
-| `AWS_ROLE_PLAN_ARN`     | Output `gh_role_plan_arn`     |             |
-| `AWS_ROLE_PLATFORM_ARN` | Output `gh_role_platform_arn` | `platform`  |
-| `AWS_ROLE_DEV_ARN`      | Output `gh_role_dev_arn`      | `dev`       |
-| `AWS_ROLE_EVAL_ARN`     | Output `gh_role_eval_arn`     | `eval`      |
+| Variable                | Value                          | Environment |
+| ----------------------- | ------------------------------ | ----------- |
+| `AWS_ACCOUNT_ID`        | Target AWS account ID          |             |
+| `AWS_REGION`            | `ca-central-1`                 |             |
+| `TF_STATE_BUCKET`       | Central state bucket name      |             |
+| `TF_STATE_REGION`       | Central state bucket region    |             |
+| `AWS_ROLE_PLAN_ARN`     | Output `gh_role_plan_arn`      |             |
+| `AWS_ROLE_PLATFORM_ARN` | Output `gh_role_platform_arn`  | `platform`  |
+| `AWS_ROLE_DEV_ARN`      | Output `gh_role_dev_arn`       | `dev`       |
+| `AWS_ROLE_EVAL_ARN`     | Output `gh_role_eval_arn`      | `eval`      |
 | `BEDROCK_ROLE_EVAL_ARN` | Output `bedrock_role_eval_arn` | `eval`      |
-| `PROJECT_BUCKET`        | Output `project_bucket_name`  | `eval`      |
+| `PROJECT_BUCKET`        | Output `project_bucket_name`   | `eval`      |
 
 
 - Setup command (gh cli)
@@ -279,25 +280,57 @@ git push
 - PR
 
 ```sh
-gh pr create --base master --head ai-assistant \
+# open PR
+gh pr create   \
+   --base master  \
+   --head ai-assistant  \
    --title "debug model eval workflow" \
    --body "debug model eval workflow"
+
+#  Check the CI status for a pull request
+gh pr checks --watch
+# All checks were successful
+# 0 cancelled, 0 failing, 4 successful, 0 skipped, and 0 pending checks
+
+#    NAME                                              DESCRIPTION  ELAPSED  URL
+# ✓  ci-terraform-plan/changes (pull_request)                       3s       https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51463643806...
+# ✓  ci-code-check/code-check (pull_request)                        1m22s    https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51463643610...
+# ✓  ci-terraform-plan/plan (dev) (pull_request)                    26s      https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51463643806...
+# ✓  ci-terraform-plan/plan (platform) (pull_request)               27s      https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51463643806...
+
+# get the id of the recent GitHub Actions workflow run
+gh run list --workflow ci-terraform-plan.yml --limit 1 --json databaseId --jq '.[0].databaseId'
+# <run_id>
+
+# get the summary page for a GitHub Actions workflow run
+gh run view --web "<run_id>"
+
 ```
 
 ---
 
-### Action workflow run
+### Trigger workflow run manually
+
+- Check workflow
 
 ```sh
+# run code check run
 gh workflow run ci-code-check.yml
 
+# get run status
 gh run list --workflow="ci-code-check.yml"
 # STATUS  TITLE                      WORKFLOW       BRANCH                EVENT              ID           ELAPSED  AGE
 # ✓       ci-code-check              ci-code-check  master                workflow_dispatch  50674384977  1m17s    about 1 minute ago
 
-
+# Watch the specific run until it completes
 gh run watch 50674384977
+# Run ci-code-check (50674384977) has already completed with 'success'
+```
 
+- Destroy
 
-gh workflow run cd-terraform-destroy.yml -f destroy_dev="destroy dev" # destroy dev
+```sh
+# run destroy workflow manually
+gh workflow run cd-terraform-destroy.yml -f destroy_dev="destroy dev"
+# destroy dev
 ```

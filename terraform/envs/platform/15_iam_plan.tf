@@ -61,7 +61,6 @@ data "aws_iam_policy_document" "gh_plan_deny_data" {
       "dynamodb:PartiQL*",
       "dynamodb:Query",
       "dynamodb:Scan",
-      "kms:Decrypt",
       "logs:FilterLogEvents",
       "logs:GetLog*Events",
       "logs:GetLogObject",

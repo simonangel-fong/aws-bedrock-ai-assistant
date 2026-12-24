@@ -3,6 +3,7 @@
   - [Goal](#goal)
   - [Tasks](#tasks)
   - [Current state](#current-state)
+  - [Deploy check](#deploy-check)
   - [Decisions](#decisions)
 
 ---
@@ -22,7 +23,7 @@
 | #   | Task                     | Goal                                                              | Status |
 | --- | ------------------------ | ----------------------------------------------------------------- | ------ |
 | T1  | Release phases 4 to 6    | merged to `master`; pipeline plans show no changes in both roots  | Done   |
-| T2  | Show plan before merge   | plan of the changed roots on each pull request, read-only role    |        |
+| T2  | Show plan before merge   | plan of the changed roots on each pull request, read-only role    | Done   |
 | T3  | Add deploy check         | after each deploy: cited answer, blocked question, logs arriving  |        |
 | T4  | Rebuild dev in pipeline  | destroy and apply dev with `gh-dev` only; missing permissions fixed |        |
 
@@ -35,8 +36,41 @@
 | Pipelines          | code check, plan, apply and destroy                                            |
 | Phases 4 to 6      | released through the pipeline, no changes in both roots                        |
 | Platform approval  | given before the apply job plans; the plan is shown on the pull request (T2)   |
-| Deploy check       | none; `tests/live/check_chat.py` is run by hand                                |
+| Deploy check       | `tests/live/check_deploy.py` after each `dev` deploy (T3)                      |
 | `gh-dev`           | not yet tested creating the guardrail, encrypted logs, dashboard and alarms    |
+
+---
+
+## Deploy check
+
+| Check              | Expected                                                        |
+| ------------------ | --------------------------------------------------------------- |
+| Web page           | 200                                                             |
+| API needs sign-in  | 401 without a token                                             |
+| Cited answer       | answer cites `RB-001`, not cut off                              |
+| Blocked question   | question with a fake AWS key blocked by the guardrail           |
+| Chat log           | both requests logged with guardrail result, no question text    |
+| Model log delivery | Bedrock delivery metric recorded                                |
+
+- Questions go straight to the Lambda: signing in needs MFA, so a full signed-in chat is not covered
+- The delivery metric covers the whole account; `gh-dev` can't read the log bucket
+- The test chat is deleted; each run adds a cited answer and a blocked question to the metrics
+
+- Test
+
+```sh
+export CHAT_FUNCTION=$(terraform -chdir=terraform/envs/dev output -raw chat_function_name)
+export CHAT_TABLE=$(terraform -chdir=terraform/envs/dev output -raw chat_table_name)
+export WEB_URL=$(terraform -chdir=terraform/envs/dev output -raw web_url)
+
+# about 2 minutes, the delivery metric arrives late
+uv run tests/live/check_deploy.py
+
+# 6/6 passed
+
+# must fail: wrong runbook expected
+uv run tests/live/check_deploy.py --runbook RB-002 --log-seconds 0
+```
 
 ---
 
