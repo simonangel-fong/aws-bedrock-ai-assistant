@@ -29,9 +29,12 @@ MAX_P95_SECONDS = 20
 RUNBOOK_COUNT = 10
 
 
-def ask(client, function, user_id, question):
+def ask(client, function, user_id, question, request_id=None):
     event = {
-        "requestContext": {"authorizer": {"claims": {"sub": user_id, "cognito:groups": "devops"}}},
+        "requestContext": {
+            "requestId": request_id,
+            "authorizer": {"claims": {"sub": user_id, "cognito:groups": "devops"}},
+        },
         "body": json.dumps({"message": question}),
     }
     started = time.monotonic()
