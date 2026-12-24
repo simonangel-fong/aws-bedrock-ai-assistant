@@ -25,6 +25,6 @@ Principle: make it work first. Cost is the critical factor. Detailed decisions a
 | Audit access             | read-only audit trail                        | activity trail (who, what, when); IAM design      | Done   |
 | CI/CD workflow           | deploy all changes through the pipeline      | logging, guardrail, metrics and audit in CI/CD    | Done   |
 | Cleanup & docs           | remove out-of-scope parts; concise docs      | README; design page; demo                         | Done   |
-| Model evaluation         | model evaluation                             | model evaluation workflow                         |        |
+| Model evaluation         | model evaluation                             | model evaluation workflow                         | Done   |
 | Prompt optimization      | prompt optimization                          | prompt optimization workflow                      |        |
 | RAG evaluation           | RAG evaluation                               | RAG evaluation workflow                           |        |
