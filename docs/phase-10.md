@@ -22,9 +22,11 @@
 | T2  | Define selection criteria                | gates, weights, judge; before any run      | Done   |
 | T3  | Create test dataset                      | test dataset                               | Done   |
 | T4  | Create IAM roles and S3 bucket           | eval role, Bedrock service role, bucket    | Done   |
-| T5  | Create evaluation job with AWS CLI       | eval job for one model                     |        |
-| T6  | Create eval workflow with GitHub Actions | eval workflow for all models               |        |
-| T7  | Publish model eval report                | scores, latency, cost; preliminary ranking |        |
+| T5  | Create evaluation job with AWS CLI       | eval job for one model                     | Moved  |
+| T6  | Create eval workflow with GitHub Actions | eval workflow for all models               | Moved  |
+| T7  | Publish model eval report                | scores, latency, cost; preliminary ranking | Moved  |
+
+T5 to T7 moved to the optional evaluation phase ([plan](plan.md)): code and roles exist, the full comparison is not finished.
 
 ---
 
@@ -87,11 +89,6 @@ echo "$TEXT_MODELS" | grep -Fx -e "$ON_DEMAND" -e "$CA_PROFILES" | while read -r
     --query "[modelId, agreementAvailability.status, authorizationStatus, entitlementAvailability, regionAvailability]" \
     --output text < /dev/null
 done
-
-# anthropic.claude-haiku-5-5      AVAILABLE       AUTHORIZED      AVAILABLE       AVAILABLE
-# anthropic.claude-sonnet-5-5     AVAILABLE       AUTHORIZED      AVAILABLE       AVAILABLE
-# amazon.nova-lite-v1             AVAILABLE       AUTHORIZED      AVAILABLE       AVAILABLE
-# mistral.mistral-large-2402-v1   AVAILABLE       AUTHORIZED      AVAILABLE       AVAILABLE
 ```
 
 ### 3. Final candidates
@@ -141,65 +138,17 @@ One Bedrock job per model: the model answers the 15 questions, the judge scores 
 
 ### Run evaluation job
 
-- **Judge model:** Mistral Large 24.02, runs in Canada
+- Judge model: set in `eval-config.json`
 
 ```sh
 export AWS_REGION=ca-central-1
 BUCKET=$(terraform -chdir=terraform/envs/platform output -raw project_bucket_name)
 ROLE=$(terraform -chdir=terraform/envs/platform output -raw bedrock_role_eval_arn)
-MODEL_TARGET=ca.amazon.nova-lite-v1:0
-# MODEL_JUDGE=mistral.mistral-large-2402-v1:0
-MODEL_JUDGE=openai.gpt-5.5
 
-# ##############################
-# Upload the questions
-# ##############################
+# upload the questions
 aws s3 cp evaluation/model/devops.jsonl "s3://$BUCKET/evaluation/input/"
-# upload: evaluation/model/devops.jsonl to s3://aws-bedrock-ai-assistant-099139718958/evaluation/input/devops.jsonl
 
-# ##############################
-# Evaluation job
-# ##############################
-# inference config
-cat > evaluation/model/inference-config.json << EOF
-{
-  "models": [
-    {
-      "bedrockModel": {
-        "modelIdentifier": "$MODEL_TARGET"
-      }
-    }
-  ]
-}
-EOF
-
-# evaluation config
-cat > evaluation/model/eval-config.json << EOF
-{
-  "automated": {
-    "datasetMetricConfigs": [
-      {
-        "taskType": "General",
-        "dataset":{
-          "name": "devops",
-          "datasetLocation": {
-            "s3Uri": "s3://$BUCKET/evaluation/input/devops.jsonl"
-          }
-        },
-      "metricNames": [
-        "Builtin.Correctness","Builtin.Completeness"]
-      }
-    ],
-    "evaluatorModelConfig": {
-      "bedrockEvaluatorModels": [
-        {"modelIdentifier": "$MODEL_JUDGE"}
-      ]
-    }
-  }
-}
-EOF
-
-# Start the job
+# set your bucket in eval-config.json, the model in inference-config.json, then start the job
 JOB=$(aws bedrock create-evaluation-job \
   --job-name "eval-nova-lite-$(date +%Y%m%d-%H%M%S)"  \
   --role-arn "$ROLE"  \
@@ -209,9 +158,7 @@ JOB=$(aws bedrock create-evaluation-job \
   --output-data-config "s3Uri=s3://$BUCKET/evaluation/output/"  \
   --query jobArn --output text)
 
-# ##############################
-# Check the status, then download the results
-# ##############################
+# check the status, then download the results
 aws bedrock get-evaluation-job --job-identifier "$JOB" --query '[status,failureMessages]'
 
 aws s3 cp "s3://$BUCKET/evaluation/output/" /tmp/evaluation/ --recursive
@@ -219,7 +166,7 @@ aws s3 cp "s3://$BUCKET/evaluation/output/" /tmp/evaluation/ --recursive
 
 ---
 
-### Evaluation workflow with GitHub Actions(onhold)
+### Evaluation workflow with GitHub Actions (on hold)
 
 Workflow `eval-model` (manual) compares all candidates in one run. Setup: [CI/CD](ci-cd.md#github-setup).
 

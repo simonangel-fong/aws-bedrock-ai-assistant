@@ -1,86 +1,53 @@
-# Phase 7 - CI/CD workflow
-- [Phase 7 - CI/CD workflow](#phase-7---cicd-workflow)
+# Phase 7 - Cleanup & docs
+- [Phase 7 - Cleanup \& docs](#phase-7---cleanup--docs)
   - [Goal](#goal)
   - [Tasks](#tasks)
-  - [Current state](#current-state)
-  - [Deploy check](#deploy-check)
+  - [Cleanup list](#cleanup-list)
   - [Decisions](#decisions)
 
 ---
 
 ## Goal
 
-- all dev changes deployed through the pipeline, including logging, guardrail, metrics and audit
-- platform changes: planned and approved in the pipeline; admin-only parts still applied locally first
-- each deploy checked automatically
+- repo holds only what the MVP uses
+- docs short enough to read: README, one design page, commands
+- demo shows the four roles: DevOps engineer, admin, audit, compliance
 
-**Done when:** dev is rebuilt from `master` by the pipeline alone, and the deploy check passes.
+**Done when:** a new reader understands the project from the README alone, and can follow the demo without help.
 
 ---
 
 ## Tasks
 
-| #   | Task                     | Goal                                                              | Status |
-| --- | ------------------------ | ----------------------------------------------------------------- | ------ |
-| T1  | Release phases 4 to 6    | merged to `master`; pipeline plans show no changes in both roots  | Done   |
-| T2  | Show plan before merge   | plan of the changed roots on each pull request, read-only role    | Done   |
-| T3  | Add deploy check         | after each deploy: cited answer, blocked question, logs arriving  | Done   |
-| T4  | Rebuild dev in pipeline  | destroy and apply dev with `gh-dev` only; missing permissions fixed | Done   |
+| #   | Task               | Goal                                                                      | Status |
+| --- | ------------------ | ------------------------------------------------------------------------- | ------ |
+| T1  | Remove leftovers   | items in the cleanup list gone; pipeline plans show no unexpected changes |        |
+| T2  | Shorten docs       | phase docs: decisions and commands kept, account details removed          | Done   |
+| T3  | Create design page | architecture diagram, request flow, security, cost, known limits          | Done   |
+| T4  | Write README       | under one minute to scan: result, skills, diagram, links; screenshot      |        |
+| T5  | Prepare demo       | script of about 5 minutes, tested on `dev`; screenshots                   |        |
 
 ---
 
-## Current state
+## Cleanup list
 
-| Area               | State                                                                          |
-| ------------------ | ------------------------------------------------------------------------------ |
-| Pipelines          | code check, plan, apply and destroy                                            |
-| Phases 4 to 6      | released through the pipeline, no changes in both roots                        |
-| Platform approval  | given before the apply job plans; the plan is shown on the pull request (T2)   |
-| Deploy check       | `tests/live/check_deploy.py` after each `dev` deploy (T3)                      |
-| `gh-dev`           | rebuilt all of `dev` (64 resources) on 2026-12-24, no permission missing (T4)  |
-
----
-
-## Deploy check
-
-| Check              | Expected                                                        |
-| ------------------ | --------------------------------------------------------------- |
-| Web page           | 200                                                             |
-| API needs sign-in  | 401 without a token                                             |
-| Cited answer       | answer cites `RB-001`, not cut off                              |
-| Blocked question   | question with a fake AWS key blocked by the guardrail           |
-| Chat log           | both requests logged with guardrail result, no question text    |
-| Model log delivery | Bedrock delivery metric recorded                                |
-
-- Questions go straight to the Lambda: signing in needs MFA, so a full signed-in chat is not covered
-- The delivery metric covers the whole account; `gh-dev` can't read the log bucket
-- The test chat is deleted; each run adds a cited answer and a blocked question to the metrics
-
-- Test
-
-```sh
-export CHAT_FUNCTION=$(terraform -chdir=terraform/envs/dev output -raw chat_function_name)
-export CHAT_TABLE=$(terraform -chdir=terraform/envs/dev output -raw chat_table_name)
-export WEB_URL=$(terraform -chdir=terraform/envs/dev output -raw web_url)
-
-# about 2 minutes, the delivery metric arrives late
-uv run tests/live/check_deploy.py
-
-# 6/6 passed
-
-# must fail: wrong runbook expected
-uv run tests/live/check_deploy.py --runbook RB-002 --log-seconds 0
-```
+| Item                                                        | Action                               |
+| ----------------------------------------------------------- | ------------------------------------ |
+| References to missing docs (ADR-001, threat T-17, `ci.yml`) | correct or remove                    |
+| "until the project KMS key exists" (6 places)               | the key exists: give the real reason |
+| `terraform/modules` in both workflows and `ci-cd.md`        | remove, the folder doesn't exist     |
+| Branch `pr/ai-assistant-to-master`                          | delete after checking it is merged   |
+| Phase 1 tasks T5 to T7, not finished                        | move to the evaluation phase         |
 
 ---
 
 ## Decisions
 
-| Topic         | Proposal                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| Tool          | keep GitHub Actions and Terraform, no new service                                          |
-| Plan role     | new `gh-plan`: reads settings and state, no access to chat logs or chat table; admin creates it |
-| Deploy check  | a few fixed questions, not the full test set; a failure fails the run                      |
-| Rollback      | revert the pull request, the pipeline deploys the previous version                         |
-| Dev rebuild   | deletes the users, chat history, and API and Lambda logs; the web address changes          |
-| Environments  | `dev` only; production is out of scope                                                     |
+| Topic             | Proposal                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| Model evaluation  | keep code, roles and bucket: optional phase, no cost when idle; marked unfinished       |
+| README readers    | recruiters and HR: plain language, result and screenshot first, technical detail linked |
+| `v2-agentcore.md` | keep, linked from the README as a future idea                                           |
+| Diagrams          | draw.io, `docs/images/*.drawio.svg`: picture and editable source in one file            |
+| Phase docs        | keep as project history, not needed to understand the project                           |
+| Demo              | live on `dev` with synthetic data; screenshots as backup, no video                      |

@@ -32,7 +32,7 @@ jobs:
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
           roots=()
           if grep -qE '^(terraform/envs/platform/|\.github/workflows/ci-terraform-plan\.yml$)' <<< "$files"; then roots+=(platform); fi
-          if grep -qE '^(terraform/(envs/dev|modules)/|app/|web/|sample-data/runbooks/|\.github/workflows/ci-terraform-plan\.yml$)' <<< "$files"; then roots+=(dev); fi
+          if grep -qE '^(terraform/envs/dev/|app/|web/|sample-data/runbooks/|\.github/workflows/ci-terraform-plan\.yml$)' <<< "$files"; then roots+=(dev); fi
           echo "roots=$(jq -cn '$ARGS.positional' --args "${roots[@]}")" | tee -a "$GITHUB_OUTPUT"
 
   plan:

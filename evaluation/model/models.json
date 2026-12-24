@@ -2,9 +2,9 @@
   "judge": "global.openai.gpt-5.5",
   "maxTokens": 2048,
   "models": {
-    "claude-sonnet-5-5": { "modelId": "ca.anthropic.claude-sonnet-5-5" },
-    "claude-haiku-5-5": { "modelId": "ca.anthropic.claude-haiku-5-5" },
-    "nova-lite": { "modelId": "ca.amazon.nova-lite-v1:0", "temperature": 0 },
-    "mistral-large": { "modelId": "mistral.mistral-large-2402-v1:0", "temperature": 0 }
+    "claude-sonnet-5-5": { "modelId": "ca.anthropic.claude-sonnet-5-5", "price": { "input": 2.2, "output": 11 } },
+    "claude-haiku-5-5": { "modelId": "ca.anthropic.claude-haiku-5-5", "price": { "input": 0.11, "output": 0.55 } },
+    "nova-lite": { "modelId": "ca.amazon.nova-lite-v1:0", "temperature": 0, "price": { "input": 0.064, "output": 0.256 } },
+    "mistral-large": { "modelId": "mistral.mistral-large-2402-v1:0", "temperature": 0, "price": { "input": 4.6, "output": 13.8 } }
   }
 }

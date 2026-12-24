@@ -1,251 +1,303 @@
-# Phase 5 -  Admin: metrics & cost
-- [Phase 5 -  Admin: metrics \& cost](#phase-5----admin-metrics--cost)
+# Phase 5 - Audit access
+- [Phase 5 - Audit access](#phase-5---audit-access)
   - [Goal](#goal)
   - [Tasks](#tasks)
-  - [App metrics](#app-metrics)
-  - [Metrics dashboard](#metrics-dashboard)
-  - [Cost tracking](#cost-tracking)
-  - [Cost dashboard](#cost-dashboard)
-  - [Alerts](#alerts)
-  - [Monthly report](#monthly-report)
+  - [Audit sources](#audit-sources)
+  - [Activity trail](#activity-trail)
+  - [Chat log gaps](#chat-log-gaps)
+  - [Audit queries](#audit-queries)
+  - [Decisions](#decisions)
+  - [Production design: IAM](#production-design-iam)
 
 ---
 
 ## Goal
 
-- app metrics: usage, latency, errors, tokens, blocked requests
-- cost monitoring: cost by service, monthly report
+- activity trail: who did what, when, under what condition
+- audit queries: answers from the trail and the chat logs
+- audit access for the audit team: production design only, not built
 
-**Done when:** the admin sees app metrics and cost on dashboards, gets an alert when something is wrong, and receives a monthly cost report by email.
+**Done when:** the saved queries trace a chat from user to answer, and an AWS change to the person or role that made it.
 
 ---
 
 ## Tasks
 
-| #   | Task                     | Goal                                                   | Status |
-| --- | ------------------------ | ------------------------------------------------------ | ------ |
-| T1  | Publish app metrics      | requests, latency, errors, tokens, blocked requests    | Done   |
-| T2  | Create metrics dashboard | app, API and model metrics on one page                 | Done   |
-| T3  | Enable cost tracking     | project cost separated by tag, model cost included     | Done   |
-| T4  | Create cost dashboard    | cost by service, daily and month to date               | Done   |
-| T5  | Create alerts            | email on errors, high latency and budget overrun       | Done   |
-| T6  | Create monthly report    | last month's cost by service, change from month before | Done   |
+| #   | Task                  | Goal                                                               | Status |
+| --- | --------------------- | ------------------------------------------------------------------ | ------ |
+| T1  | Create activity trail | AWS changes and log bucket access recorded in the log bucket       | Done   |
+| T2  | Close chat log gaps   | user's IP logged; chat data kept 60 days; chat table access logged | Done   |
+| T3  | Create audit queries  | saved queries: activity by user, one request, blocked, AWS changes | Done   |
+| T4  | Design audit access   | production IAM design for the audit team, not built                | Done   |
 
 ---
 
-## App metrics
+## Audit sources
 
-- Namespace `DevOpsAssistant`, dimension `FunctionName`
+| Question        | Chat                                               | AWS account               |
+| --------------- | -------------------------------------------------- | ------------------------- |
+| Who             | user ID, matched to the email in Cognito           | IAM user or role          |
+| What            | question and answer (invocation log)               | API call and resource     |
+| When            | request time (API log)                             | event time                |
+| Which condition | model, guardrail result, runbooks cited, source IP | source IP, result, errors |
 
-- built in metrics
-
-| Group     | Metrics                                                      |
-| --------- | ------------------------------------------------------------ |
-| API       | requests, 4XX, 5XX, latency p50/p95                          |
-| Lambda    | errors, throttles, duration p95, concurrency                 |
-| Model     | invocations, latency, errors, throttles, input/output tokens |
-| Guardrail | calls, interventions, latency, text units                    |
-
-- Cusomized metrics
-  - answers with/without citation, no runbook found, input blocked, output blocked, output masked, truncated answers, history save failures
-  - - Each metric is 0 or 1, so its average is a rate
-  - Failed requests publish nothing, the API metrics count them
-
-| Metric              | Counts when                               |
-| ------------------- | ----------------------------------------- |
-| `CitedAnswers`      | the answer cites a runbook                |
-| `UncitedAnswers`    | the answer cites none                     |
-| `NoRunbookFound`    | no matching runbook (part of uncited)     |
-| `InputBlocked`      | the guardrail blocks the question         |
-| `OutputBlocked`     | the guardrail blocks the answer           |
-| `OutputMasked`      | an email or phone is masked in the answer |
-| `TruncatedAnswers`  | the answer hits the token limit           |
-| `HistorySaveErrors` | the chat is not saved                     |
+- Chat logs are joined by `request_id`
+- Blocked questions: who, when and the result only, the text is never logged
 
 ---
 
-- Test in the UI:
-  - `The portal returns 502 after a deploy. What do I check?`
-  - `How do I list files by size in Linux?`
-  - `Why does 'aws s3 ls' fail? My key is AKIAIOS, secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY`
+## Activity trail
 
-```sh
-export AWS_REGION=ca-central-1
-FUNCTION=aws-bedrock-ai-assistant-dev-chat
+- One CloudTrail trail, all regions, managed in `platform`; logs stay in `ca-central-1`
+- Stored in the log bucket under `cloudtrail/`, encrypted with the log key
+- Kept 1 year; chat logs stay at 60 days
 
-# list 8 metrics
-aws cloudwatch list-metrics --namespace DevOpsAssistant \
-  --query 'Metrics[].MetricName' --output text
+| Events             | Recorded                                       | Cost                 |
+| ------------------ | ---------------------------------------------- | -------------------- |
+| Account activity   | sign-ins, roles assumed, AWS changes and reads | free (first copy)    |
+| Log bucket objects | read and delete, not upload                    | USD 0.10 per 100,000 |
 
-# UncitedAnswers  NoRunbookFound  HistorySaveErrors       InputBlocked    OutputBlocked   TruncatedAnswers        OutputMasked    CitedAnswers
+- Uploads left out: each trail delivery would record itself
+- Covers the whole account, not only this project: queries filter by project (T3)
 
-# count in the last hour
-for METRIC in CitedAnswers UncitedAnswers NoRunbookFound InputBlocked; do
-  echo "$METRIC: $(aws cloudwatch get-metric-statistics --namespace DevOpsAssistant \
-    --metric-name "$METRIC" --dimensions Name=FunctionName,Value="$FUNCTION" \
-    --start-time "$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)" --end-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    --period 3600 --statistics Sum --query 'sum(Datapoints[].Sum)' --output text)"
-done
-
-# CitedAnswers: 1.0
-# UncitedAnswers: 1.0
-# NoRunbookFound: 0.0
-# InputBlocked: 1.0
-
-```
-
----
-
-## Metrics dashboard
-
-- CloudWatch: data already there, managed by Terraform
-- One page, last 7 days by default
-
-| Row       | Shows                                                                   |
-| --------- | ----------------------------------------------------------------------- |
-| Summary   | requests, 5XX, p95 latency, % cited, blocked, estimated model cost      |
-| API       | requests, 4XX, 5XX; latency p50/p95 with the 29 s limit                 |
-| Lambda    | errors, throttles; duration p95; concurrency                            |
-| Model     | calls, errors, throttles; latency p95; tokens                           |
-| Guardrail | calls, interventions; latency p95; text units                           |
-| Answers   | citations; blocked, masked, truncated, save failures; requests per user |
-
-- Estimated model cost:
-  - tokens × Claude Haiku 5.5 price in Canada (USD 0.11 input, 0.55 output per 1M tokens);
-  - update `chat_model_price` when the model changes
-
-```sh
-# open the dashboard
-terraform -chdir=terraform/envs/dev output -raw metrics_dashboard_url
-```
-
----
-
-## Cost tracking
-
-- Cost allocation tags:
-  - `Project`: resources
-  - `iamPrincipal/Project`: model calls, by the role that made them
-- Cost category: `aws-bedrock-ai-assistant`
-- Included: evaluation runs by the project roles
-- Not included: tax, model calls with personal credentials
-
-```sh
-# tag the costs since December 1 (once every 24 hours)
-aws ce start-cost-allocation-tag-backfill --backfill-from 2026-12-01T00:00:00Z
-# {
-#     "BackfillRequest": {
-#         "BackfillFrom": "2026-12-01T00:00:00Z",
-#         "RequestedAt": "2026-12-22T23:48:18Z",
-#         "BackfillStatus": "PROCESSING",
-#         "LastUpdatedAt": "2026-12-22T23:48:18Z"
-#     }
-# }
-
-# both tags: Active
-aws ce list-cost-allocation-tags    \
-    --tag-keys Project iamPrincipal/Project     \
-    --query 'CostAllocationTags[].[TagKey, Status]'     \
-    --output text
-
-# Project                   Active
-# iamPrincipal/Project      Active
-
-# up to 24 hours later: project cost by service, month to date
-aws ce get-cost-and-usage   \
-    --granularity MONTHLY   \
-    --metrics UnblendedCost \
-    --time-period Start="$(date -u +%Y-%m-01)",End="$(date -u -d tomorrow +%Y-%m-%d)"   \
-    --filter '{"CostCategories": {"Key": "aws-bedrock-ai-assistant", "Values": ["aws-bedrock-ai-assistant"]}}'  \
-    --group-by Type=DIMENSION,Key=SERVICE   \
-    --query 'ResultsByTime[].Groups[].[Keys[0], Metrics.UnblendedCost.Amount]'  \
-    --output text
-```
-
----
-
-## Cost dashboard
-
-- AWS Billing and Cost Management Dashboards: billed cost, free
-- Managed in `platform`, through a CloudFormation stack in `us-east-1` (no Terraform resource yet); cost settings only, no chat data
-
-| Widget                         | Shows                                         |
-| ------------------------------ | --------------------------------------------- |
-| Cost by service and month      | table, last 3 months                          |
-| Monthly cost by service        | trend, last 6 months                          |
-| Daily cost by service          | spikes, last month                            |
-| Daily model cost by token type | input and output tokens per model, last month |
-
-```sh
-# open the billing console, then aws-bedrock-ai-assistant-cost
-terraform -chdir=terraform/envs/platform output -raw cost_dashboard_url
-```
-
----
-
-## Alerts
-
-- One SNS topic, emails the admin
-  - managed in `platform`, encrypted with the log key
-  - email subscribed by hand: the repo is public
-
-| Alert           | Fires when                                           |
-| --------------- | ---------------------------------------------------- |
-| Server errors   | 2 or more 5XX in 15 minutes                          |
-| Slow answers    | p95 latency above 15 s for 15 minutes                |
-| Chats not saved | any history save failure                             |
-| Model cost      | estimated chat model cost above USD 1 in a day       |
-| Project budget  | USD 10 a month: 80% and 100% spent, or 100% forecast |
-
-- No alert: 4XX and blocked questions (normal use), Lambda errors (counted as 5XX)
+- Test
 
 ```sh
 export AWS_REGION=ca-central-1
 
-# 1. topic and budget (admin, local)
+# 1. create the trail (admin, local)
 terraform -chdir=terraform/envs/platform apply
 
-# 2. subscribe, then click the link in the email
-aws sns subscribe --protocol email --notification-endpoint "<admin-email>" \
-  --topic-arn "$(terraform -chdir=terraform/envs/platform output -raw alert_topic_arn)"
+TRAIL=$(terraform -chdir=terraform/envs/platform output -raw audit_trail_arn)
+BUCKET=$(terraform -chdir=terraform/envs/platform output -raw log_bucket_name)
+SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-# 3. alarms
+# 2. logging: True, no delivery error
+aws cloudtrail get-trail-status     \
+    --name "$TRAIL"     \
+    --query '[IsLogging, LatestDeliveryError, LatestDigestDeliveryError]'   \
+    --output text
+
+# 3. read one chat log file, and ask a question in the UI
+KEY=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix bedrock/ \
+  --query 'sort_by(Contents, &LastModified)[-1].Key' --output text)
+
+aws s3 cp "s3://$BUCKET/$KEY" - > /dev/null
+
+# 4. about 15 minutes later: who, what, when, source IP
+for FILE in $(aws s3api list-objects-v2 --bucket "$BUCKET" \
+  --prefix "cloudtrail/AWSLogs/$(aws sts get-caller-identity --query Account --output text)/CloudTrail/$AWS_REGION/" \
+  --query "Contents[?LastModified>='$SINCE'].Key" --output text); do
+  aws s3 cp "s3://$BUCKET/$FILE" - | gunzip
+done | jq -c '.Records[] | select(.eventName == "GetObject" or .eventName == "PutBucketPolicy")
+  | [.userIdentity.arn, .eventName, .requestParameters.key, .eventTime, .sourceIPAddress]'
+
+# 5. Bedrock logs still arrive: a file newer than the test
+aws s3api list-objects-v2   \
+    --bucket "$BUCKET"  \
+    --prefix bedrock/   \
+    --query "Contents[?LastModified>='$SINCE'].Key" \
+    --output text
+
+# 6. a few hours later: log files are valid
+aws cloudtrail validate-logs    \
+    --trail-arn "$TRAIL"    \
+    --start-time "$SINCE"
+```
+
+---
+
+## Chat log gaps
+
+| Gap                             | Change                                                            | Where      |
+| ------------------------------- | ----------------------------------------------------------------- | ---------- |
+| User's IP not logged            | user's IP in the API log and the chat Lambda log                  | `dev`      |
+| Chat Lambda log kept 30 days    | 60 days, like the other chat logs                                 | `dev`      |
+| Chat history kept 90 days       | 60 days, for new chats                                            | `dev`      |
+| Chat table access not recorded  | trail records every read and write on the table                   | `platform` |
+| Chat log overwrite not recorded | trail records uploads under `bedrock/` (no loop: not trail files) | `platform` |
+
+- User's IP: the address API Gateway sees, a forged `X-Forwarded-For` is ignored
+  - tested: same IP through the UI and straight to the API, so it doesn't show whether the UI was bypassed
+  - requests rejected before the Lambda (401): in the API log only
+- Table events hold the user ID and session ID, not the question or answer
+
+- Test
+
+```sh
+export AWS_REGION=ca-central-1
+SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+# 1. trail: chat log uploads and chat table (admin, local)
+terraform -chdir=terraform/envs/platform apply
+
+# 2. IP in both logs, 60 days
 terraform -chdir=terraform/envs/dev apply
 
-# 4. test: an email arrives, then the alarm returns to OK by itself
-aws cloudwatch set-alarm-state --alarm-name aws-bedrock-ai-assistant-dev-server-errors \
-  --state-value ALARM --state-reason "Test"
+# 3. in the UI, ask: The portal returns 502 after a deploy. What do I check?
+
+# user's IP: same as my own IP
+curl -s https://checkip.amazonaws.com
+
+aws logs filter-log-events  \
+    --log-group-name /aws/lambda/aws-bedrock-ai-assistant-dev-chat \
+    --start-time "$(date -d "$SINCE" +%s)000" --filter-pattern '"source_ip"'    \
+    --query 'events[].message'  \
+    --output text
+
+# same request ID, same IP
+aws logs filter-log-events  \
+    --log-group-name /aws/apigateway/aws-bedrock-ai-assistant-dev-api   \
+    --start-time "$(date -d "$SINCE" +%s)000"   \
+    --query 'events[].message'  \
+    --output text
+
+# a new Bedrock log file, a few minutes later
+BUCKET=$(terraform -chdir=terraform/envs/platform output -raw log_bucket_name)
+
+aws s3api list-objects-v2   \
+    --bucket "$BUCKET"  \
+    --prefix bedrock/   \
+    --query "Contents[?LastModified>='$SINCE'].Key" \
+    --output text
+
+# 4. forged IP: refused (401), the API log shows my own IP, not 1.2.3.4
+curl -s -X POST "$(terraform -chdir=terraform/envs/dev output -raw web_url)api/chat" \
+  -H "X-Forwarded-For: 1.2.3.4" -d '{"message": ""}'
+
+# 5. read the chat table, then find it in the trail about 15 minutes later
+aws dynamodb scan   \
+    --table-name aws-bedrock-ai-assistant-dev-chat  \
+    --select COUNT  \
+    --query Count
+
+for FILE in $(aws s3api list-objects-v2 --bucket "$BUCKET" \
+  --prefix "cloudtrail/AWSLogs/$(aws sts get-caller-identity --query Account --output text)/CloudTrail/$AWS_REGION/" \
+  --query "Contents[?LastModified>='$SINCE'].Key" --output text); do
+  aws s3 cp "s3://$BUCKET/$FILE" - | gunzip
+done | jq -c '.Records[]
+  | select((.eventSource == "dynamodb.amazonaws.com" and .eventCategory == "Data")
+    or (.eventName == "PutObject" and ((.requestParameters.key // "") | startswith("bedrock/"))))
+  | [.userIdentity.arn // .userIdentity.invokedBy, .eventName, .eventTime, .sourceIPAddress]'
 ```
 
 ---
 
-## Monthly report
+## Audit queries
 
-- The cost dashboard as a PDF, by email: no report Lambda, free
-- The 5th of each month, 09:00 Toronto time; last month next to the month before
-- The email has a link (valid 15 days) and a password, no attachment
-- The schedule ends on 2029-12-01 (AWS limit: 3 years), renew before
-- Recipient added by hand: the repo is public
+| Query              | Answers                                                             | Source         | Tool          |
+| ------------------ | ------------------------------------------------------------------- | -------------- | ------------- |
+| `activity-by-user` | requests per user: first, last, from which IP, status               | API log        | Logs Insights |
+| `one-request`      | user, IP, guardrail result, runbooks cited, status, by `request_id` | API and Lambda | Logs Insights |
+| `blocked-refused`  | who was blocked by the guardrail or refused (401, 403), and when    | API and Lambda | Logs Insights |
+| `conversation`     | question, answer and model, by request, session or user ID          | Bedrock log    | Athena        |
+| `aws-changes`      | who changed what, when, from which IP, success or error             | trail          | Athena        |
+| `chat-data-access` | who read, overwrote or deleted chat logs or the chat table          | trail          | Athena        |
+
+- Athena: two tables on the log bucket, `chats` and `activity`, by date, new files found automatically
+  - `activity` covers every enabled region
+  - own workgroup: 10 GB limit per query (about a year of the trail), so a query costs USD 0.05 at most
+  - results kept by Athena for 24 hours, encrypted with the log key: no write access to a bucket needed
+- `conversation`
+  - the answer is the model's, before the guardrail: masked emails and blocked answers are readable
+  - the question is cut from the prompt; `question_with_runbooks` is the full text sent to the model
+- `aws-changes`: the whole account, `names_this_project` marks this project; resources known only by ID (key, API) aren't marked
+- Users appear by ID; name and email are in the Cognito user pool
+- All times in UTC
+
+- Where to run them
+  - Logs Insights: CloudWatch > Logs Insights > saved queries > `aws-bedrock-ai-assistant-audit`; set the dates at the top
+  - Athena: workgroup `aws-bedrock-ai-assistant-audit` > Saved queries; enter the days as `'2026/12/22'`, with quotes
+
+- Test
 
 ```sh
-# 1. create the report (admin, local)
+export AWS_REGION=ca-central-1
+
+# 1. tables, Athena queries (admin, local)
 terraform -chdir=terraform/envs/platform apply
 
-# 2. add the recipient: billing console > Dashboards > aws-bedrock-ai-assistant-cost
-#    > Actions > Manage email reports, then verify the email address
+# 2. Logs Insights queries
+terraform -chdir=terraform/envs/dev apply
 
-# 3. test: send the report now (--dry-run: check the setup only)
-aws bcm-dashboards execute-scheduled-report \
-    --region us-east-1  \
-    --arn "$(terraform -chdir=terraform/envs/platform output -raw cost_report_arn)"
+# run a saved Athena query: audit <name> <parameters>
+WORKGROUP=aws-bedrock-ai-assistant-audit
+audit() {
+  local NAME=$1 ID SQL RUN STATE=QUEUED
+  shift
+  for ID in $(aws athena list-named-queries --work-group "$WORKGROUP" --query 'NamedQueryIds[]' --output text); do
+    SQL=$(aws athena get-named-query --named-query-id "$ID" --output json |
+      jq -r --arg name "audit-$NAME" '.NamedQuery | select(.Name == $name) | .QueryString')
+    [ -n "$SQL" ] && break
+  done
+  RUN=$(aws athena start-query-execution --work-group "$WORKGROUP" --query-string "$SQL" \
+    --query-execution-context Database=aws_bedrock_ai_assistant_audit \
+    --execution-parameters "$@" --query QueryExecutionId --output text) || return
+  while [ "$STATE" = QUEUED ] || [ "$STATE" = RUNNING ]; do
+    sleep 2
+    STATE=$(aws athena get-query-execution --query-execution-id "$RUN" \
+      --query QueryExecution.Status.State --output text)
+  done
+  aws athena get-query-execution --query-execution-id "$RUN" --output text \
+    --query 'QueryExecution.[Status.State, Status.StateChangeReason, Statistics.DataScannedInBytes]'
+  aws athena get-query-results --query-execution-id "$RUN" --max-items 20 --output json |
+    jq -c '.ResultSet.Rows[].Data | map(.VarCharValue)'
+}
 
-# {
-#     "healthStatus": {
-#         "statusCode": "HEALTHY",
-#         "lastRefreshedAt": "2026-12-22T19:35:27.021000-05:00"
-#     },
-#     "executionTriggered": true
-# }
+# 3. question and answer of one request (request ID from the Lambda log)
+audit conversation "'2026/12/23'" "'2026/12/23'" "'<request-id>'"
+
+# 4. my own changes
+audit aws-changes "'2026/12/23'" "'2026/12/23'"
+
+# 5. my reads of the chat logs and scan of the chat table; the app is not listed
+audit chat-data-access "'2026/12/23'" "'2026/12/23'"
+
+# 6. in the Logs Insights console: the same request ID in one-request,
+#    a blocked question in blocked-refused, without its text
 ```
 
 ---
+
+## Decisions
+
+| Topic            | Proposal                                                                         |
+| ---------------- | -------------------------------------------------------------------------------- |
+| Trail            | CloudTrail, one trail in `platform`; the first copy of management events is free |
+| Queries          | Athena for S3 logs, Logs Insights for the API and Lambda logs; pay per query     |
+| Chat text        | auditors can read it; each read of the log bucket is recorded                    |
+| Tamper detection | CloudTrail log file validation                                                   |
+| Retention        | trail: 1 year; chat logs and history: 60 days                                    |
+| Audit role       | not built: the admin runs the queries in dev; production design below            |
+
+---
+
+## Production design: IAM
+
+- Not built, design only
+
+- Sign-in: IAM Identity Center, no IAM users or access keys
+  - `audit` group from the company directory; joiners and leavers handled there
+  - MFA required, sessions of 1 hour
+  - each auditor signs in under their own name, so the trail shows who read what
+- Access: one permission set, `audit-read-only`, assigned to the `audit` group
+
+| Can                | Scope                                                        | Why                                    |
+| ------------------ | ------------------------------------------------------------ | -------------------------------------- |
+| Run Athena queries | audit workgroup and its two tables                           | conversation, AWS changes, data access |
+| Run Logs Insights  | API and chat Lambda log groups                               | activity, one request, blocked         |
+| Read log files     | log bucket; log key: decrypt, and encrypt for Athena results | needed by Athena and log validation    |
+| Look up a user     | list users in this project's Cognito user pool               | user ID to name and email              |
+| Check the trail    | trail status, settings and public keys                       | trail is on, log files are valid       |
+
+- Not allowed, by leaving it out:
+  - change or delete logs, tables, saved queries, the trail or users
+  - read the chat table, the runbook files or other projects' data
+  - use the assistant
+- Separation of duties
+  - trail and log bucket in a separate log account, the admin of the assistant has no write access there
+  - S3 Object Lock on the logs: nobody can delete them before the retention ends
+  - organization policy (SCP): nobody can stop the trail or model logging
+  - access to the audit group reviewed every quarter
+- Accepted: auditors see model answers before the guardrail, including masked emails; each read is recorded
+- Before go-live: test with a real auditor sign-in that the queries work and that write, delete and other data are denied
