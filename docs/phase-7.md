@@ -24,8 +24,8 @@
 | --- | ------------------------ | ----------------------------------------------------------------- | ------ |
 | T1  | Release phases 4 to 6    | merged to `master`; pipeline plans show no changes in both roots  | Done   |
 | T2  | Show plan before merge   | plan of the changed roots on each pull request, read-only role    | Done   |
-| T3  | Add deploy check         | after each deploy: cited answer, blocked question, logs arriving  |        |
-| T4  | Rebuild dev in pipeline  | destroy and apply dev with `gh-dev` only; missing permissions fixed |        |
+| T3  | Add deploy check         | after each deploy: cited answer, blocked question, logs arriving  | Done   |
+| T4  | Rebuild dev in pipeline  | destroy and apply dev with `gh-dev` only; missing permissions fixed | Done   |
 
 ---
 
@@ -37,7 +37,7 @@
 | Phases 4 to 6      | released through the pipeline, no changes in both roots                        |
 | Platform approval  | given before the apply job plans; the plan is shown on the pull request (T2)   |
 | Deploy check       | `tests/live/check_deploy.py` after each `dev` deploy (T3)                      |
-| `gh-dev`           | not yet tested creating the guardrail, encrypted logs, dashboard and alarms    |
+| `gh-dev`           | rebuilt all of `dev` (64 resources) on 2026-12-24, no permission missing (T4)  |
 
 ---
 
