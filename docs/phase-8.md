@@ -23,7 +23,7 @@
 | --- | ------------------ | --------------------------------------------------------------------------- | ------ |
 | T1  | Remove leftovers   | items in the cleanup list gone; pipeline plans show no unexpected changes   |        |
 | T2  | Shorten docs       | phase docs: decisions and commands kept, account details removed            | Done   |
-| T3  | Create design page | architecture diagram, request flow, security, cost, known limits            |        |
+| T3  | Create design page | architecture diagram, request flow, security, cost, known limits            | Done   |
 | T4  | Write README       | what it does, screenshot, diagram, how to deploy, links                     |        |
 | T5  | Prepare demo       | script of about 5 minutes, tested on `dev`; screenshots                     |        |
 
@@ -48,5 +48,6 @@
 | Model evaluation | keep code, roles and bucket: optional phase, no cost when idle; marked unfinished |
 | README readers   | recruiters and HR: plain language, result and screenshot first, technical detail linked |
 | `v2-agentcore.md` | keep, linked from the README as a future idea                                  |
+| Diagrams         | draw.io, `docs/images/*.drawio.svg`: picture and editable source in one file      |
 | Phase docs       | keep as project history, not needed to understand the project                   |
 | Demo             | live on `dev` with synthetic data; screenshots as backup, no video              |
