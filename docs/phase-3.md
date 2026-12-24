@@ -42,101 +42,66 @@ Browser ──► CloudFront ──► S3 (UI)
 
 ---
 
-## Create knowledge base
-
+## Commands
 
 ```sh
 export AWS_REGION=ca-central-1
-KB=$(terraform -chdir=terraform/envs/dev output -raw knowledge_base_id)
-DS=$(terraform -chdir=terraform/envs/dev output -raw knowledge_base_data_source_id)
+export KNOWLEDGE_BASE_ID=$(terraform -chdir=terraform/envs/dev output -raw knowledge_base_id)
+export CHAT_FUNCTION=$(terraform -chdir=terraform/envs/dev output -raw chat_function_name)
+export CHAT_TABLE=$(terraform -chdir=terraform/envs/dev output -raw chat_table_name)
+export API=$(terraform -chdir=terraform/envs/dev output -raw api_url)
+export POOL=$(terraform -chdir=terraform/envs/dev output -raw user_pool_id)
+export CLIENT=$(terraform -chdir=terraform/envs/dev output -raw web_client_id)
+```
 
-aws bedrock-agent start-ingestion-job --knowledge-base-id "$KB" --data-source-id "$DS"
+### Knowledge base
+
+```sh
+# index the runbooks (the pipeline does this after each deploy)
+DS=$(terraform -chdir=terraform/envs/dev output -raw knowledge_base_data_source_id)
+aws bedrock-agent start-ingestion-job --knowledge-base-id "$KNOWLEDGE_BASE_ID" --data-source-id "$DS"
 
 # test query
-aws bedrock-agent-runtime retrieve --knowledge-base-id "$KB" \
+aws bedrock-agent-runtime retrieve --knowledge-base-id "$KNOWLEDGE_BASE_ID" \
   --retrieval-query '{"text":"The portal returns 502 after a deploy"}' \
   --query 'retrievalResults[].[score, location.s3Location.uri]' --output text
 ```
 
-### T3 subtasks
-
-| #    | Subtask              | Goal                                         | Status |
-| ---- | -------------------- | -------------------------------------------- | ------ |
-| T3.1 | Answer from runbooks | search, model call, citations; runs locally  | Done   |
-| T3.2 | Chat history         | DynamoDB table; follow-up questions          | Done   |
-| T3.3 | Lambda handler       | group check, input validation, errors, logs  | Done   |
-| T3.4 | Deploy to `dev`      | Lambda, IAM role, log group                  | Done   |
-| T3.5 | Test                 | unit tests; test-set questions against `dev` | Done   |
-
+### Chat backend
 
 ```sh
-export KNOWLEDGE_BASE_ID=$(terraform -chdir=terraform/envs/dev output -raw knowledge_base_id)
+# one question, run locally
 uv run app/chat/ask.py "the website is throwing bad gateway since we shipped"
-```
 
-- Chat history
-
-```sh
-export KNOWLEDGE_BASE_ID=$(terraform -chdir=terraform/envs/dev output -raw knowledge_base_id)
-export CHAT_TABLE=$(terraform -chdir=terraform/envs/dev output -raw chat_table_name)
+# follow-up question, with chat history
 uv run app/chat/ask.py --session demo "terraform is locked"
 uv run app/chat/ask.py --session demo "who do I escalate to?"
-```
 
-```sh
-export CHAT_FUNCTION=$(terraform -chdir=terraform/envs/dev output -raw chat_function_name)
-export CHAT_TABLE=$(terraform -chdir=terraform/envs/dev output -raw chat_table_name)
+# all test questions against dev
 uv run tests/live/check_chat.py --out /tmp/answers.md
 ```
 
+### Users
 
-Create a DevOps user in `dev` (14+ characters, with upper and lower case, a number and a symbol):
+Password: 14 characters or more, with upper and lower case, a number and a symbol. The first sign-in asks for a new password and an authenticator app.
 
 ```sh
-export AWS_REGION=ca-central-1
-POOL=$(terraform -chdir=terraform/envs/dev output -raw user_pool_id)
 NAME=demo-devops
-
 read -rsp "Temporary password: " TEMP_PASSWORD
 aws cognito-idp admin-create-user --user-pool-id "$POOL" --username "$NAME" \
   --temporary-password "$TEMP_PASSWORD" --message-action SUPPRESS
 aws cognito-idp admin-add-user-to-group --user-pool-id "$POOL" --username "$NAME" --group-name devops
-```
 
-Print the address of the assistant. The first sign-in asks for a new password and an authenticator app:
-
-```sh
+# address of the assistant
 terraform -chdir=terraform/envs/dev output -raw web_url
 ```
 
----
-
-
-Chat with the API in `dev` from the terminal, as a user who has linked an authenticator app in the UI:
+### API
 
 ```sh
-export API=$(terraform -chdir=terraform/envs/dev output -raw api_url)
-export POOL=$(terraform -chdir=terraform/envs/dev output -raw user_pool_id)
-export CLIENT=$(terraform -chdir=terraform/envs/dev output -raw web_client_id)
+# chat from the terminal, after the first sign-in in the UI
 uv run tests/live/chat_api.py demo-devops
 
 # without a token: 401
 curl -s -w '\n%{http_code}\n' "$API/chat" -d '{"message": "hi"}'
-# {"error": "Unauthorized"}
-# 401
-```
-
-- Link your authenticator app first (one time): sign in to the UI and scan the QR code.
-
-```sh
-terraform -chdir=terraform/envs/dev output -raw web_url
-```
-
-- Chat with the API:
-
-```sh
-export API=$(terraform -chdir=terraform/envs/dev output -raw api_url)
-export POOL=$(terraform -chdir=terraform/envs/dev output -raw user_pool_id)
-export CLIENT=$(terraform -chdir=terraform/envs/dev output -raw web_client_id)
-uv run tests/live/chat_api.py demo-devops
 ```

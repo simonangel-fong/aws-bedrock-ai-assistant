@@ -37,7 +37,7 @@
 
 - Namespace `DevOpsAssistant`, dimension `FunctionName`
 
-- built in metrics
+- Built-in metrics
 
 | Group     | Metrics                                                      |
 | --------- | ------------------------------------------------------------ |
@@ -46,9 +46,9 @@
 | Model     | invocations, latency, errors, throttles, input/output tokens |
 | Guardrail | calls, interventions, latency, text units                    |
 
-- Cusomized metrics
+- Custom metrics
   - answers with/without citation, no runbook found, input blocked, output blocked, output masked, truncated answers, history save failures
-  - - Each metric is 0 or 1, so its average is a rate
+  - Each metric is 0 or 1, so its average is a rate
   - Failed requests publish nothing, the API metrics count them
 
 | Metric              | Counts when                               |
@@ -77,8 +77,6 @@ FUNCTION=aws-bedrock-ai-assistant-dev-chat
 aws cloudwatch list-metrics --namespace DevOpsAssistant \
   --query 'Metrics[].MetricName' --output text
 
-# UncitedAnswers  NoRunbookFound  HistorySaveErrors       InputBlocked    OutputBlocked   TruncatedAnswers        OutputMasked    CitedAnswers
-
 # count in the last hour
 for METRIC in CitedAnswers UncitedAnswers NoRunbookFound InputBlocked; do
   echo "$METRIC: $(aws cloudwatch get-metric-statistics --namespace DevOpsAssistant \
@@ -86,12 +84,6 @@ for METRIC in CitedAnswers UncitedAnswers NoRunbookFound InputBlocked; do
     --start-time "$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)" --end-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     --period 3600 --statistics Sum --query 'sum(Datapoints[].Sum)' --output text)"
 done
-
-# CitedAnswers: 1.0
-# UncitedAnswers: 1.0
-# NoRunbookFound: 0.0
-# InputBlocked: 1.0
-
 ```
 
 ---
@@ -133,23 +125,12 @@ terraform -chdir=terraform/envs/dev output -raw metrics_dashboard_url
 ```sh
 # tag the costs since December 1 (once every 24 hours)
 aws ce start-cost-allocation-tag-backfill --backfill-from 2026-12-01T00:00:00Z
-# {
-#     "BackfillRequest": {
-#         "BackfillFrom": "2026-12-01T00:00:00Z",
-#         "RequestedAt": "2026-12-22T23:48:18Z",
-#         "BackfillStatus": "PROCESSING",
-#         "LastUpdatedAt": "2026-12-22T23:48:18Z"
-#     }
-# }
 
 # both tags: Active
 aws ce list-cost-allocation-tags    \
     --tag-keys Project iamPrincipal/Project     \
     --query 'CostAllocationTags[].[TagKey, Status]'     \
     --output text
-
-# Project                   Active
-# iamPrincipal/Project      Active
 
 # up to 24 hours later: project cost by service, month to date
 aws ce get-cost-and-usage   \
@@ -238,14 +219,6 @@ terraform -chdir=terraform/envs/platform apply
 aws bcm-dashboards execute-scheduled-report \
     --region us-east-1  \
     --arn "$(terraform -chdir=terraform/envs/platform output -raw cost_report_arn)"
-
-# {
-#     "healthStatus": {
-#         "statusCode": "HEALTHY",
-#         "lastRefreshedAt": "2026-12-22T19:35:27.021000-05:00"
-#     },
-#     "executionTriggered": true
-# }
 ```
 
 ---

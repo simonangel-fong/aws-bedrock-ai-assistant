@@ -6,7 +6,7 @@
         "dataset":{
           "name": "devops",
           "datasetLocation": {
-            "s3Uri": "s3://aws-bedrock-ai-assistant-099139718958/evaluation/input/devops.jsonl"
+            "s3Uri": "s3://<project-bucket>/evaluation/input/devops.jsonl"
           }
         },
       "metricNames": [

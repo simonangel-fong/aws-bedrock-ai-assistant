@@ -155,7 +155,6 @@ Jobs:
 
 - Setup command (gh cli)
 
-
 ```sh
 REPO=simonangel-fong/aws-bedrock-ai-assistant
 ME=$(gh api user --jq .id)
@@ -163,7 +162,7 @@ ME=$(gh api user --jq .id)
 # ##############################
 # create environment: dev
 # ##############################
-gh api -X PUT repos/simonangel-fong/aws-bedrock-ai-assistant/environments/dev --input - <<'EOF'
+gh api -X PUT repos/$REPO/environments/dev --input - <<'EOF'
 {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
 EOF
 
@@ -210,7 +209,6 @@ gh api -X POST repos/$REPO/environments/eval/deployment-branch-policies -f name=
 | `BEDROCK_ROLE_EVAL_ARN` | Output `bedrock_role_eval_arn` | `eval`      |
 | `PROJECT_BUCKET`        | Output `project_bucket_name`   | `eval`      |
 
-
 - Setup command (gh cli)
 
 ```sh
@@ -244,18 +242,7 @@ gh variable list --env dev
 gh variable list --env platform
 ```
 
-- check secrets
-
-```sh
-gh secret list
-# no secrets found
-
-gh secret list --env dev
-# no secrets found
-
-gh secret list --env platform
-# no secrets found
-```
+- No GitHub secrets: AWS access uses OIDC
 
 ---
 
@@ -306,16 +293,8 @@ gh pr create   \
    --title "debug model eval workflow" \
    --body "debug model eval workflow"
 
-#  Check the CI status for a pull request
+# check the CI status
 gh pr checks --watch
-# All checks were successful
-# 0 cancelled, 0 failing, 4 successful, 0 skipped, and 0 pending checks
-
-#    NAME                                              DESCRIPTION  ELAPSED  URL
-# ✓  ci-terraform-plan/changes (pull_request)                       3s       https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51463643806...
-# ✓  ci-code-check/code-check (pull_request)                        1m22s    https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51463643610...
-# ✓  ci-terraform-plan/plan (dev) (pull_request)                    26s      https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51463643806...
-# ✓  ci-terraform-plan/plan (platform) (pull_request)               27s      https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51463643806...
 
 # get the id of the recent GitHub Actions workflow run
 gh run list --workflow ci-terraform-plan.yml --limit 1 --json databaseId --jq '.[0].databaseId'
@@ -326,8 +305,6 @@ gh run view --web "<run_id>"
 
 # merge
 gh pr merge --squash
-
-
 ```
 
 ---
@@ -342,14 +319,10 @@ gh workflow run ci-code-check.yml
 
 # get run status
 gh run list --workflow="ci-code-check.yml"
-# STATUS  TITLE                      WORKFLOW       BRANCH                EVENT              ID           ELAPSED  AGE
-# ✓       ci-code-check              ci-code-check  master                workflow_dispatch  50674384977  1m17s    about 1 minute ago
 
 # Watch the specific run until it completes
-gh run watch 50674384977
-# Run ci-code-check (50674384977) has already completed with 'success'
+gh run watch <run-id>
 ```
-
 
 ```sh
 # manually run apply

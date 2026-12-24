@@ -22,7 +22,7 @@
 | #   | Task               | Goal                                                                        | Status |
 | --- | ------------------ | --------------------------------------------------------------------------- | ------ |
 | T1  | Remove leftovers   | items in the cleanup list gone; pipeline plans show no unexpected changes   |        |
-| T2  | Shorten docs       | phase docs: decisions and commands kept, account details removed            |        |
+| T2  | Shorten docs       | phase docs: decisions and commands kept, account details removed            | Done   |
 | T3  | Create design page | architecture diagram, request flow, security, cost, known limits            |        |
 | T4  | Write README       | what it does, screenshot, diagram, how to deploy, links                     |        |
 | T5  | Prepare demo       | script of about 5 minutes, tested on `dev`; screenshots                     |        |

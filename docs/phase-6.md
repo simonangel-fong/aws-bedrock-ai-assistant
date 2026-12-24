@@ -78,8 +78,6 @@ aws cloudtrail get-trail-status     \
     --query '[IsLogging, LatestDeliveryError, LatestDigestDeliveryError]'   \
     --output text
 
-# True    None    None
-
 # 3. read one chat log file, and ask a question in the UI
 KEY=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix bedrock/ \
   --query 'sort_by(Contents, &LastModified)[-1].Key' --output text)
@@ -94,10 +92,6 @@ for FILE in $(aws s3api list-objects-v2 --bucket "$BUCKET" \
 done | jq -c '.Records[] | select(.eventName == "GetObject" or .eventName == "PutBucketPolicy")
   | [.userIdentity.arn, .eventName, .requestParameters.key, .eventTime, .sourceIPAddress]'
 
-# ["arn:aws:iam::099139718958:user/admin-user","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0150Z_eNQvy8BvHUQ1FOWx.json.gz","2026-12-23T02:04:03Z","203.0.113.10"]
-# ["arn:aws:iam::099139718958:user/admin-user","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0155Z_pDh0iGX8M1vIpZMs.json.gz","2026-12-23T02:04:04Z","203.0.113.10"]
-# ["arn:aws:iam::099139718958:user/admin-user","GetObject","cloudtrail/AWSLogs/099139718958/CloudTrail/ca-central-1/2026/12/23/099139718958_CloudTrail_ca-central-1_20261223T0205Z_nUqkvWiIS2Lg8mnS.json.gz","2026-12-23T02:04:07Z","203.0.113.10"]
-
 # 5. Bedrock logs still arrive: a file newer than the test
 aws s3api list-objects-v2   \
     --bucket "$BUCKET"  \
@@ -105,20 +99,10 @@ aws s3api list-objects-v2   \
     --query "Contents[?LastModified>='$SINCE'].Key" \
     --output text
 
-# bedrock/AWSLogs/099139718958/BedrockModelInvocationLogs/ca-central-1/2026/12/23/03/20261223T032011444Z_c4574356f8414c87.json.gz bedrock/AWSLogs/099139718958/BedrockModelInvocationLogs/ca-central-1/2026/12/23/03/20261223T032016587Z_15e5d33a214765b0.json.gz
-
 # 6. a few hours later: log files are valid
 aws cloudtrail validate-logs    \
     --trail-arn "$TRAIL"    \
     --start-time "$SINCE"
-
-# Validating log files for trail arn:aws:cloudtrail:ca-central-1:099139718958:trail/aws-bedrock-ai-assistant-audit between 2026-12-23T01:33:55Z and 2026-12-23T02:54:01Z
-
-# Results requested for 2026-12-23T01:33:55Z to 2026-12-23T02:54:01Z
-# Results found for 2026-12-23T01:33:55Z to 2026-12-23T02:08:38Z:
-
-# 1/1 digest files valid
-# 22/22 log files valid
 ```
 
 ---
@@ -161,16 +145,12 @@ aws logs filter-log-events  \
     --query 'events[].message'  \
     --output text
 
-# [INFO]  2026-12-23T03:19:21.616Z        379afad7-73e6-4a37-8600-383bfcfb3873    {"request_id": "4b19473d-795f-42d4-a73c-c679a7dd61a5", "source_ip": "203.0.113.10", "user_id": "ac9d8578-00f1-7080-6d54-b64ec0ac1a53", "session_id": "708d562a-95d0-4007-9e1f-b499445a729d", "inputTokens": 970, "outputTokens": 653, "citations": ["RB-001"], "runbooks_found": 1, "truncated": false, "guardrail": null, "status": 200, "duration_ms": 4719}
-
 # same request ID, same IP
 aws logs filter-log-events  \
     --log-group-name /aws/apigateway/aws-bedrock-ai-assistant-dev-api   \
     --start-time "$(date -d "$SINCE" +%s)000"   \
     --query 'events[].message'  \
     --output text
-
-# {"callerIp":"203.0.113.10","error":"-","httpMethod":"POST","integrationError":"-","integrationLatency":"5089","latencyMs":"5093","path":"/api/chat","requestId":"4b19473d-795f-42d4-a73c-c679a7dd61a5","requestTime":"23/Dec/2026:03:19:16 +0000","status":"200","userId":"ac9d8578-00f1-7080-6d54-b64ec0ac1a53"}
 
 # a new Bedrock log file, a few minutes later
 BUCKET=$(terraform -chdir=terraform/envs/platform output -raw log_bucket_name)
@@ -181,21 +161,15 @@ aws s3api list-objects-v2   \
     --query "Contents[?LastModified>='$SINCE'].Key" \
     --output text
 
-# bedrock/AWSLogs/099139718958/BedrockModelInvocationLogs/ca-central-1/2026/12/23/03/20261223T032011444Z_c4574356f8414c87.json.gz bedrock/AWSLogs/099139718958/BedrockModelInvocationLogs/ca-central-1/2026/12/23/03/20261223T032016587Z_15e5d33a214765b0.json.gz
-
 # 4. forged IP: refused (401), the API log shows my own IP, not 1.2.3.4
 curl -s -X POST "$(terraform -chdir=terraform/envs/dev output -raw web_url)api/chat" \
   -H "X-Forwarded-For: 1.2.3.4" -d '{"message": ""}'
-
-# {"callerIp":"203.0.113.10","error":"Unauthorized", ... "path":"/api/chat","requestTime":"23/Dec/2026:03:27:08 +0000","status":"401","userId":"-"}
 
 # 5. read the chat table, then find it in the trail about 15 minutes later
 aws dynamodb scan   \
     --table-name aws-bedrock-ai-assistant-dev-chat  \
     --select COUNT  \
     --query Count
-
-# 13
 
 for FILE in $(aws s3api list-objects-v2 --bucket "$BUCKET" \
   --prefix "cloudtrail/AWSLogs/$(aws sts get-caller-identity --query Account --output text)/CloudTrail/$AWS_REGION/" \
@@ -205,8 +179,6 @@ done | jq -c '.Records[]
   | select((.eventSource == "dynamodb.amazonaws.com" and .eventCategory == "Data")
     or (.eventName == "PutObject" and ((.requestParameters.key // "") | startswith("bedrock/"))))
   | [.userIdentity.arn // .userIdentity.invokedBy, .eventName, .eventTime, .sourceIPAddress]'
-
-# ["bedrock.amazonaws.com","PutObject","2026-12-23T03:20:11Z","bedrock.amazonaws.com"]
 ```
 
 ---
@@ -272,11 +244,8 @@ audit() {
     jq -c '.ResultSet.Rows[].Data | map(.VarCharValue)'
 }
 
-# 3. question and answer of the request tested in T2
-audit conversation "'2026/12/23'" "'2026/12/23'" "'4b19473d-795f-42d4-a73c-c679a7dd61a5'"
-# SUCCEEDED       None    4208
-# ["time","user_id","session_id","request_id","model","question","answer","question_with_runbooks"]
-# ["2026-12-23T03:19:18Z","ac9d8578-00f1-7080-6d54-b64ec0ac1a53","708d562a-95d0-4007-9e1f-b499445a729d","4b19473d-795f-42d4-a73c-c679a7dd61a5","ca.anthropic.claude-haiku-5-5","The portal returns 502 after a deploy. What do I check?","**Most likely cause:** the new release is failing target health checks. Common reasons are a crash on startup, the app listening on a different port than 8080, or a security group change blocking the load balancer.\n\nIf users are affected, treat this as SEV-1. [RB-001]\n\n**Check, in this order:** [RB-001]\n\n1. **Target group health:** find the unhealthy targets and their reason codes.\n2. **`portal-web` logs since the deploy:** look for crashes and startup errors.\n3. **Port:** confirm the app listens on 8080, the port the target group uses.\n4. **Security group:** confirm the app security group allows 8080 from the load balancer security group.\n5. **Release diff:** compare the image, config and environment variables with the previous release.\n6. **Intermittent 502s only:** confirm the app keep-alive timeout (75 s) is longer than the load balancer idle timeout (60 s).\n\n**If users are affected and the deploy is the likely cause, roll back first and investigate afterwards.** Then confirm all targets are healthy and the 5XX count returns to zero. [RB-001]\n\nIf the release included a database migration, the runbook says to read RB-009 before rolling back. I don't have RB-009, so check it yourself before you roll back.\n\n**Escalate to Platform on-call if the issue isn't resolved within 15 minutes.** [RB-001]","<runbook id=\"RB-001\">\n# RB-001: Load balancer returns 502 after a deploy\n\n- Service: patient portal (`portal-web`), behind an Application Load Balancer\n- Severity: SEV-1 if users are affected\n- Escalate to: Platform on-call, after 15 minutes\n\n## Symptoms\n\n- Users see `502 Bad Gateway`\n- The `HTTPCode_ELB_5XX_Count` metric rises soon after a deploy\n\n## Diagnose\n\n1. Check the target group health and the reason code of unhealthy targets.\n2. Read the `portal-web` logs since the deploy. Look for crashes and startup errors.\n3. Confirm that the app listens on port 8080, the port used by the target group.\n4. Confirm that the app security group allows port 8080 from the load balancer security group.\n5. Compare the release with the previous one: image, configuration, environment variables.\n6. If the 502s are intermittent, check that the app keep-alive timeout (75 s) is longer than the load balancer idle timeout (60 s).\n\n## Fix\n\n- Users affected and the deploy is the likely cause: roll back first, investigate afterwards. If the release included a database migration, read RB-009 before rolling back.\n- Otherwise, correct the port, security group or configuration, then redeploy.\n- Confirm that all targets are healthy and the 502 count returns to zero.\n\n## Prevent\n\n- Test the health check path `/healthz` in staging before each release.\n- Enable automatic rollback when targets fail their health checks.\n</runbook>\n\nThe portal returns 502 after a deploy. What do I check?"]
+# 3. question and answer of one request (request ID from the Lambda log)
+audit conversation "'2026/12/23'" "'2026/12/23'" "'<request-id>'"
 
 # 4. my own changes
 audit aws-changes "'2026/12/23'" "'2026/12/23'"
