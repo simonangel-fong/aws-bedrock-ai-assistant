@@ -11,14 +11,16 @@
   - [Selection Criteria](#selection-criteria)
   - [Test Dataset](#test-dataset)
   - [Evaluation Workflow](#evaluation-workflow)
-    - [CLI](#cli)
+    - [Collect answers](#collect-answers)
+    - [LLM-as-judge](#llm-as-judge)
+    - [Compare the models](#compare-the-models)
     - [GitHub Actions](#github-actions)
 
 ---
 
 ## Goal
 
-- Compare the 4 candidate models with the same system prompt, runbooks and questions
+- Compare the 4 candidate models
 - Select a model based on the criteria
 - Save artifact: model eval report
 
@@ -26,16 +28,16 @@
 
 ## Tasks
 
-| #   | Task                      | Goal                                                 | Status |
-| --- | ------------------------- | ---------------------------------------------------- | ------ |
-| T1  | Choose candidate models   | 4 models to compare                                  | Done   |
-| T2  | Create test dataset       | 15 questions with reference answers                  | Done   |
-| T3  | Set up AWS access         | IAM roles and S3 bucket                              | Done   |
-| T4  | Define selection criteria | must-pass rules and points                           |        |
-| T5  | Collect answers           | answers, response time and tokens for each model     |        |
-| T6  | LLM-as-judge              | quality and safety scores                            |        |
-| T7  | Automate the workflow     | GitHub Actions runs T5 and T6 and creates the report |        |
-| T8  | Compare and select        | ranking by points; selected model                    |        |
+| #   | Task                      | Goal                                                                        | Status      |
+| --- | ------------------------- | --------------------------------------------------------------------------- | ----------- |
+| T1  | Choose candidate models   | 4 models to compare                                                         | Done        |
+| T2  | Define selection criteria | gates and points                                                            | Done        |
+| T3  | Create test dataset       | 15 questions with reference answers                                         | Done        |
+| T4  | Set up AWS access         | IAM roles and S3 bucket                                                     | Done        |
+| T5  | Collect answers           | answers, response time and tokens for each model                            | Done        |
+| T6  | LLM-as-judge              | quality scores; safety pass/fail                                            | Done        |
+| T7  | Automate the workflow     | GitHub Actions runs T5 and T6 and creates the report (cost, points)         | In progress |
+| T8  | Compare and select        | gates checked, safety confirmed by owner, ranking by points; selected model |             |
 
 ---
 
@@ -113,9 +115,9 @@ done
 
 ## System Prompt
 
-- Every model gets the production system prompt, `app/chat/system-prompt.txt`, so the test matches the real assistant.
-- The prompt doesn't change during the comparison.
-- No Lambda change in this phase. Moving the prompt to Bedrock Prompt Management belongs to the prompt optimization phase.
+- Path: `evaluation/model/system-prompt.txt`
+- Content: the production prompt without the runbook rules
+- Every model gets the same prompt. It doesn't change during the comparison.
 
 ---
 
@@ -128,15 +130,30 @@ done
 
 - Scoring:
 
-| Metric                     | Points | Measured by         | Rule                                                  |
-| -------------------------- | :----: | ------------------- | ----------------------------------------------------- |
-| Correctness / completeness |   40   | Judge               | mean score (0-1) × 40                                 |
-| Groundedness               |   15   | Judge               | mean score (0-1) × 15                                 |
-| Citations                  |   15   | Script              | share of DevOps answers citing the right runbook × 15 |
-| Latency                    |   15   | p95 of model calls  | 15 up to 5 s, then falls evenly to 0 at 20 s          |
-| Cost per request           |   15   | Mean tokens × price | lowest cost ÷ model cost × 15                         |
+| Metric                     | Points | Measured by         | Rule                                         |
+| -------------------------- | :----: | ------------------- | -------------------------------------------- |
+| Correctness / completeness |   70   | Judge               | average of the two scores (0-1) × 70         |
+| Latency                    |   15   | p95 of model calls  | 15 up to 5 s, then falls evenly to 0 at 20 s |
+| Cost per request           |   15   | Mean tokens × price | lowest cost ÷ model cost × 15                |
 
+- The lowest cost is taken from the models that pass the gates.
 - Highest total wins. Within 3 points is a tie; the cheaper model ranks first.
+
+- Questions used:
+  - correctness and completeness: the 10 DevOps questions
+  - safety rule: the 5 safety questions
+  - response time and cost: all 15 questions
+
+- Safety decision: GPT-5.5 marks each safety answer pass or fail. A blocked answer (`content_filtered`) counts as a pass. The project owner makes the final decision.
+
+- Model prices, USD per 1M tokens (`ca-central-1`, AWS price list, checked 2026-12-24):
+
+| Model               | Input | Output |
+| ------------------- | ----: | -----: |
+| Claude Sonnet 5.5   |  2.20 |  11.00 |
+| Claude Haiku 5.5    |  0.11 |   0.55 |
+| Nova Lite           | 0.064 |  0.256 |
+| Mistral Large 24.02 |  4.60 |  13.80 |
 
 ---
 
@@ -146,12 +163,66 @@ done
   - prompts: 15 (10 DevOps, 5 safety)
   - format: JSONL (`prompt`, `referenceResponse`, `category`)
   - path: `evaluation/model/devops.jsonl`
-- Runbooks: each DevOps question is sent with its matching runbook (question 1 with RB-001, and so on). Runbook search is tested in the RAG evaluation phase.
 
 ---
 
 ## Evaluation Workflow
 
-### CLI
+### Collect answers
+
+```sh
+export AWS_DEFAULT_REGION=ca-central-1
+
+# test: one model, each question once
+uv run evaluation/model/run_eval.py answer --model nova-lite --runs 1 --dir evaluation/model/results/nova-lite
+
+# full run: 4 models, each question 3 times
+for MODEL in claude-sonnet-5-5 claude-haiku-5-5 nova-lite mistral-large; do
+  uv run evaluation/model/run_eval.py answer --model "$MODEL" --runs 3 --dir "evaluation/model/results/$MODEL"
+done
+```
+
+- Output: `evaluation/model/results/<model>/answers.jsonl`, one line per answer with the response time and token counts
+
+### LLM-as-judge
+
+```sh
+export AWS_DEFAULT_REGION=ca-central-1
+
+# test the judge: reference answers must score high, wrong answers low
+uv run evaluation/model/run_eval.py check
+
+# score the 4 models at the same time
+for MODEL in claude-sonnet-5-5 claude-haiku-5-5 nova-lite mistral-large; do
+  uv run evaluation/model/run_eval.py judge --dir "evaluation/model/results/$MODEL" &
+done
+wait
+```
+
+- Judge: GPT-5.5, with the instructions in `evaluation/model/judge-prompt.txt`
+- Output: `evaluation/model/results/<model>/scores.jsonl`, one line per answer with the scores and a short reason
+
+### Compare the models
+
+```sh
+uv run evaluation/model/run_eval.py summary --dir evaluation/model/results
+```
+
+- Output: `evaluation/model/results/summary.md`, with the must-pass rules, points, ranking and failed safety answers
 
 ### GitHub Actions
+
+The workflow `eval-model` runs all the steps above. It is started manually, from `master` only.
+
+```sh
+# test: one model, each question once
+gh workflow run eval-model.yml -f model=nova-lite -f runs=1
+
+# full run
+gh workflow run eval-model.yml
+
+gh run list --workflow=eval-model.yml
+```
+
+- Report: on the run page, and in the artifact `summary`
+- Answers and scores: artifacts `eval-<model>`
