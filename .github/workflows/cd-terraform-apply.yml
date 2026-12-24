@@ -42,7 +42,7 @@ jobs:
           else
             files=$(git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA")
             if grep -q '^terraform/envs/platform/' <<< "$files"; then platform=true; fi
-            if grep -qE '^(terraform/(envs/dev|modules)|app|web|sample-data/runbooks)/' <<< "$files"; then dev=true; fi
+            if grep -qE '^(terraform/envs/dev|app|web|sample-data/runbooks)/' <<< "$files"; then dev=true; fi
           fi
           echo "platform=$platform" | tee -a "$GITHUB_OUTPUT"
           echo "dev=$dev" | tee -a "$GITHUB_OUTPUT"

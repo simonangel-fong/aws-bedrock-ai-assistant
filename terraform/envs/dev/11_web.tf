@@ -17,7 +17,7 @@ locals {
 # Files
 # ##############################
 resource "aws_s3_object" "web" {
-  # checkov:skip=CKV_AWS_186:SSE-S3 until the project KMS key exists
+  # checkov:skip=CKV_AWS_186:SSE-S3 is enough, public UI files
   for_each = fileset(local.web_dir, "*.{css,html,js,svg}")
 
   bucket        = aws_s3_bucket.app.id
@@ -34,7 +34,7 @@ resource "aws_s3_object" "web" {
 }
 
 resource "aws_s3_object" "web_config" {
-  # checkov:skip=CKV_AWS_186:SSE-S3 until the project KMS key exists
+  # checkov:skip=CKV_AWS_186:SSE-S3 is enough, public UI files
   bucket        = aws_s3_bucket.app.id
   key           = "web/config.js"
   content_type  = local.web_content_types["js"]

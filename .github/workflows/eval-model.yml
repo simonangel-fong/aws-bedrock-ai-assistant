@@ -4,7 +4,7 @@
 #   evaluate   per model: ask the test questions, then have the judge score the answers
 #   summary    one table for all models
 #
-# Synthetic data only: the judge runs outside Canada (ADR-001), and artifacts of this repo are public.
+# Synthetic data only: the judge runs outside Canada, and artifacts of this repo are public.
 name: eval-model
 
 on:

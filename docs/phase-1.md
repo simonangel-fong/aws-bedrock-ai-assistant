@@ -22,9 +22,11 @@
 | T2  | Define selection criteria                | gates, weights, judge; before any run      | Done   |
 | T3  | Create test dataset                      | test dataset                               | Done   |
 | T4  | Create IAM roles and S3 bucket           | eval role, Bedrock service role, bucket    | Done   |
-| T5  | Create evaluation job with AWS CLI       | eval job for one model                     |        |
-| T6  | Create eval workflow with GitHub Actions | eval workflow for all models               |        |
-| T7  | Publish model eval report                | scores, latency, cost; preliminary ranking |        |
+| T5  | Create evaluation job with AWS CLI       | eval job for one model                     | Moved  |
+| T6  | Create eval workflow with GitHub Actions | eval workflow for all models               | Moved  |
+| T7  | Publish model eval report                | scores, latency, cost; preliminary ranking | Moved  |
+
+T5 to T7 moved to the optional evaluation phase ([plan](plan.md)): code and roles exist, the full comparison is not finished.
 
 ---
 

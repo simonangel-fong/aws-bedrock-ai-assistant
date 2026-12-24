@@ -8,7 +8,7 @@ locals {
 resource "aws_s3_bucket" "project" {
   # checkov:skip=CKV_AWS_18:Access logs not needed while the bucket holds synthetic data only
   # checkov:skip=CKV_AWS_144:Replication not needed, content can be reproduced
-  # checkov:skip=CKV_AWS_145:SSE-S3 until the project KMS key exists
+  # checkov:skip=CKV_AWS_145:SSE-S3 is enough, synthetic evaluation data only
   # checkov:skip=CKV2_AWS_62:No event consumers
   bucket = local.project_bucket_name
 }

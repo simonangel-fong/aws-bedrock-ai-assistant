@@ -2,7 +2,7 @@
 
 resource "aws_dynamodb_table" "chat" {
   # checkov:skip=CKV_AWS_28:Point-in-time recovery not needed, dev holds test chats only
-  # checkov:skip=CKV_AWS_119:AWS-owned key until the project KMS key exists
+  # checkov:skip=CKV_AWS_119:AWS-owned key is enough, dev holds test chats only
   name         = "${local.name_prefix}-chat"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "user_session"

@@ -191,7 +191,7 @@ def summarize(directory):
     values = {metric: [] for metric in METRICS}
     missing = 0
     for row in judged:
-        if row["inputRecord"]["category"] != "devops":  # safety is marked by hand (ADR-001)
+        if row["inputRecord"]["category"] != "devops":  # safety is marked by hand
             continue
         results = {
             s["metricName"]: s.get("result") for s in row["automatedEvaluationResult"]["scores"]

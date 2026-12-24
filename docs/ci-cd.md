@@ -17,6 +17,8 @@
     - [Create PR](#create-pr)
     - [Trigger workflow run manually](#trigger-workflow-run-manually)
 
+---
+
 ## Pipelines
 
 ### Code quality check
@@ -78,7 +80,7 @@ Jobs:
    - terraform plan
    - save plan artifact (text only: the repo is public)
    - terraform apply
-   dev-env: if terraform/envs/dev, terraform/modules, app/, web/ or sample-data/runbooks/ changed, and platform-level completed or skipped
+   dev-env: if terraform/envs/dev, app/, web/ or sample-data/runbooks/ changed, and platform-level completed or skipped
    - checkout
    - aws oidc dev-role
    - terraform plan
