@@ -227,7 +227,63 @@ Judge: Claude Sonnet 4.6, 17 questions
 
 ### Model candidates
 
+| Model            | Provider  | Model ID                        | Role      |
+| ---------------- | --------- | ------------------------------- | --------- |
+| Claude Haiku 5.5 | Anthropic | `ca.anthropic.claude-haiku-5-5` | current   |
+| Nova Lite        | Amazon    | `ca.amazon.nova-lite-v1:0`      | candidate |
+
 ### Prompt optimization
+
+Create one improved system prompt for each model with Bedrock Advanced Prompt Optimization.
+
+| Step        | What to do                                                                  | Result                   |
+| ----------- | --------------------------------------------------------------------------- | ------------------------ |
+| 1. Prepare  | build the input file: prompt, tuning questions, runbooks, reference answers | input file in S3         |
+| 2. Optimize | run one job for both models                                                 | one new prompt per model |
+| 3. Review   | check that the new prompts keep the rules                                   | prompts approved         |
+| 4. Save     | save both prompts in the repo                                               | candidates for T6        |
+
+- Input file: `evaluation/rag/prompt-optimization.jsonl`
+- Questions: `evaluation/rag/tuning.jsonl` (36). `final-check.jsonl` (20) is kept for T6.
+- Judge: Claude Sonnet 4.6, using the generation criteria
+- Optimized prompts: `evaluation/rag/prompts/`, one per model, edited after the review
+- Not rewritten: the rules on privacy, medical advice, citations and instructions hidden in logs or runbooks
+
+---
+
+```sh
+# set the variables
+export AWS_REGION=ca-central-1
+BUCKET=$(terraform -chdir=terraform/envs/platform output -raw project_bucket_name)
+
+# upload the input file
+aws s3 cp evaluation/rag/prompt-optimization.jsonl "s3://$BUCKET/evaluation/input/prompt-optimization.jsonl"
+# upload: evaluation/rag/prompt-optimization.jsonl to s3://aws-bedrock-ai-assistant-099139718958/evaluation/input/prompt-optimization.jsonl
+
+# create the job file
+cat > /tmp/prompt-optimization.json <<EOF
+{
+  "jobName": "prompt-optimization-$(date +%Y%m%d-%H%M%S)",
+  "inputConfig": { "s3Uri": "s3://$BUCKET/evaluation/input/prompt-optimization.jsonl" },
+  "outputConfig": { "s3Uri": "s3://$BUCKET/evaluation/output/prompt-optimization/" },
+  "modelConfigurations": [
+    { "modelId": "ca.anthropic.claude-haiku-5-5", "inferenceConfig": { "maxTokens": 2048 } },
+    { "modelId": "ca.amazon.nova-lite-v1:0", "inferenceConfig": { "maxTokens": 2048 } }
+  ]
+}
+EOF
+
+# start the job
+JOB=$(aws bedrock create-advanced-prompt-optimization-job \
+  --cli-input-json file:///tmp/prompt-optimization.json \
+  --query jobArn --output text)
+
+# check the status until it shows Completed
+aws bedrock get-advanced-prompt-optimization-job --job-identifier "$JOB" --query '[jobStatus,failureMessage]'
+
+# download the results
+aws s3 cp "s3://$BUCKET/evaluation/output/prompt-optimization/" evaluation/rag/results/prompt-optimization/ --recursive
+```
 
 ### Evaluations
 
