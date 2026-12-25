@@ -11,6 +11,7 @@ locals {
   eval_policy_arn = { for key, name in local.eval_role_name : key => "arn:aws:iam::${local.account_id}:policy/${name}" }
 
   eval_job_arn = "arn:aws:bedrock:${local.region}:${local.account_id}:evaluation-job/*"
+  eval_kb_arn  = "arn:aws:bedrock:${local.region}:${local.account_id}:knowledge-base/*"
 
   eval_model_arns = [
     "arn:aws:bedrock:*::foundation-model/*",
@@ -140,6 +141,12 @@ data "aws_iam_policy_document" "bedrock_eval" {
       "bedrock:StopModelInvocationJob",
     ]
     resources = local.eval_model_arns
+  }
+
+  statement {
+    sid       = "SearchKnowledgeBases"
+    actions   = ["bedrock:Retrieve"]
+    resources = [local.eval_kb_arn]
   }
 
   statement {
