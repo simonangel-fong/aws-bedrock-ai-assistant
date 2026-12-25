@@ -261,5 +261,6 @@ plan.json
 # checkov
 results_*.sarif
 
-# Model evaluation results
+# Evaluation results
 evaluation/model/results/
+evaluation/rag/results/
