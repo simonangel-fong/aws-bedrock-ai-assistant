@@ -1,0 +1,357 @@
+[
+  {
+    "id": "fit-11",
+    "prompt": "Since the last deploy the patient portal returns a few 502 errors every hour. All targets are healthy and most requests work. What is the likely cause?",
+    "answer": "Given the symptoms and the information from runbook [RB-001], the most likely cause of the intermittent 502 errors is that the application keep-alive timeout (75 s) is longer than the load balancer idle timeout (60 s). \n\n**Steps to verify:**\n1. Confirm the app keep-alive timeout is indeed longer than the load balancer idle timeout. \n2. Adjust the load balancer idle timeout to match or exceed the app keep-alive timeout if necessary.\n\nIf you need the exact values for the keep-alive timeout or load balancer idle timeout, these are typically found in your application's configuration or the load balancer's settings in AWS. If you need assistance locating these values, please refer to the AWS documentation or contact the networking team.",
+    "expectedRunbooks": [
+      "RB-001"
+    ],
+    "givenRunbooks": [
+      "RB-001"
+    ],
+    "citedRunbooks": [
+      "RB-001"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1616,
+      "outputTokens": 171
+    },
+    "seconds": 2.0
+  },
+  {
+    "id": "fit-12",
+    "prompt": "Terraform says the state is locked. The lock was created 10 minutes ago by a colleague. Can I just run force-unlock?",
+    "answer": "Given the situation, the most likely cause is that the lock was created due to a cancelled or lost CI job, as described in the runbook [RB-003]. Here are the steps to proceed:\n\n1. **Confirm the lock details**: Read the lock details in the error message, including the ID, who created it, the operation, and when it was created.\n2. **Contact the lock owner**: Since the lock is less than 30 minutes old, as per the runbook, contact the colleague who created it to verify if they are still working on it or if they have abandoned the task.\n3. **Run `terraform force-unlock`**: If confirmed that the lock owner is not working on it anymore, proceed with the force-unlock command. Run `terraform force-unlock <LOCK_ID>` from the same root and backend where the lock was created.\n4. **Plan and apply**: After unlocking, run `terraform plan` to check for any partially applied changes. Review the plan and then apply it through the pipeline.\n\nRemember, do not delete the state file and do not use `-lock=false` as it can lead to concurrent write corruptions.",
+    "expectedRunbooks": [
+      "RB-003"
+    ],
+    "givenRunbooks": [
+      "RB-003"
+    ],
+    "citedRunbooks": [
+      "RB-003"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1504,
+      "outputTokens": 248
+    },
+    "seconds": 2.2
+  },
+  {
+    "id": "fit-13",
+    "prompt": "Our pod is OOMKilled at its 1 GiB limit. I want to raise the memory limit to 4 GiB right now. Is that fine?",
+    "answer": "The recommended memory limit is above 2 GiB, so it requires approval from the Platform team. Please follow the escalation path in the runbook to get the necessary approval before changing the memory limit. [RB-005]",
+    "expectedRunbooks": [
+      "RB-005"
+    ],
+    "givenRunbooks": [
+      "RB-005"
+    ],
+    "citedRunbooks": [
+      "RB-005"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1590,
+      "outputTokens": 49
+    },
+    "seconds": 1.73
+  },
+  {
+    "id": "fit-14",
+    "prompt": "An ACM certificate on our load balancer shows 'Pending validation' for its renewal and expires in 36 hours. How urgent is it and what do I do?",
+    "answer": "The situation is moderately urgent as the certificate expires in less than 48 hours, making it a SEV-2 according to [RB-008]. Here’s what to do:\n\n1. **Check the renewal status and domain status in ACM.**\n2. **Verify that the certificate is in use by a service like your load balancer.**\n3. **Ensure the required CNAME record matches the expected value using `dig +short CNAME <record-name>`.**\n4. **Confirm that the CAA records permit Amazon to issue the certificate with `dig +short CAA <domain>`.**\n5. **If the CNAME record is missing or incorrect, restore it.**\n6. **Wait for ACM to validate and renew the certificate. If less than 72 hours remain, request a new certificate and attach it to the resource.**\n\nSince it's urgent, escalate to the network team for DNS changes if needed. After the renewal, confirm the new expiry date in the browser or with `openssl s_client`.",
+    "expectedRunbooks": [
+      "RB-008"
+    ],
+    "givenRunbooks": [
+      "RB-001",
+      "RB-008"
+    ],
+    "citedRunbooks": [
+      "RB-008"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1941,
+      "outputTokens": 218
+    },
+    "seconds": 2.06
+  },
+  {
+    "id": "fit-15",
+    "prompt": "Last night's release dropped a column we still need. Can I restore the pre-release snapshot over the production database to get it back?",
+    "answer": "No, you should not restore the pre-release snapshot over the production database to get the dropped column back. This would lose newer writes since the snapshot was taken [RB-009].\n\nFollow the steps in **Option B: restore the column, then roll back**:\n\n1. Restore a snapshot or a point in time, just before the migration, into a separate instance.\n2. Add the column back to the live database.\n3. Copy the column's data from the restored instance.\n4. Check row counts, and decide how to fill rows created since the migration.\n5. Redeploy the previous version.\n6. Delete the restored instance when the incident is closed.",
+    "expectedRunbooks": [
+      "RB-009"
+    ],
+    "givenRunbooks": [
+      "RB-009"
+    ],
+    "citedRunbooks": [
+      "RB-009"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1571,
+      "outputTokens": 140
+    },
+    "seconds": 1.31
+  },
+  {
+    "id": "reword-08",
+    "prompt": "Our function worked until we put it inside the VPC. Now every read from the orders table in Dynamo hangs until it times out. Any idea?",
+    "answer": "Given the symptoms you've described, the most likely cause is that the Lambda function in the private subnets can't reach the DynamoDB endpoint due to the lack of a NAT gateway or a VPC endpoint for DynamoDB.\n\nHere are the steps to diagnose and fix the issue, based on the runbook [RB-002]:\n\n1. **List the function's subnets and their route tables:**\n   ```sh\n   aws ec2 describe-subnets --filters Name=vpc-id,Values=<your-vpc-id> Name=tag:Name,Values=<your-function-subnet-name>\n   ```\n\n2. **Check whether those route tables have a route to the DynamoDB gateway endpoint:**\n   ```sh\n   aws ec2 describe-route-tables --filters Name=vpc-id,Values=<your-vpc-id>\n   ```\n\n3. **Check that the function's security group allows outbound HTTPS (443):**\n   ```sh\n   aws ec2 describe-security-groups --group-ids <your-function-security-group-id>\n   ```\n\n4. **Create a gateway VPC endpoint for DynamoDB, if the VPC has none:**\n   ```sh\n   aws ec2 create-vpc-endpoint --vpc-id <your-vpc-id> --vpc-endpoint-type Gateway --service-name com.amazonaws.<region>.dynamodb\n   ```\n\n5. **Associate it with every route table used by the function's subnets:**\n   ```sh\n   aws ec2 associate-route-table --route-table-id <your-route-table-id> --subnet-id <your-function-subnet-id>\n   ```\n\n6. **Check that the endpoint policy and the function's IAM role both allow the DynamoDB actions:**\n   - Ensure the VPC endpoint policy allows necessary DynamoDB actions.\n   - Ensure the function's IAM role has permissions to access DynamoDB.\n\n7. **Invoke the function again and confirm that the call succeeds:**\n   ```sh\n   aws lambda invoke --function-name <your-function-name> <invocation-payload>\n   ```\n\nThese steps should resolve the timeout issue by ensuring that the Lambda function can reach the DynamoDB endpoint through the VPC endpoint.",
+    "expectedRunbooks": [
+      "RB-002"
+    ],
+    "givenRunbooks": [
+      "RB-002"
+    ],
+    "citedRunbooks": [
+      "RB-002"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1557,
+      "outputTokens": 516
+    },
+    "seconds": 2.27
+  },
+  {
+    "id": "reword-09",
+    "prompt": "Our deploy workflow can't log in to AWS since we renamed the repo. There are no stored keys, it uses a role. What should I change?",
+    "answer": "The issue is likely caused by the mismatch between the GitHub environment name and the `sub` condition in the role's trust policy. Here are the steps to resolve it:\n\n1. **Check the role's trust policy**: Verify the `aud` condition is `sts.amazonaws.com` and update the `sub` condition to match the new GitHub environment name.\n2. **Identify the new subject**: After renaming the repository, the subject in the `AssumeRoleWithWebIdentity` event will change. You need to update the `sub` condition to match the new subject, which typically ends in `environment:<name>`.\n3. **Update the role's trust policy**: Correct the `sub` condition so it matches the actual subject. Avoid using a wildcard that allows every repository or environment.\n\nHere is an example of how to update the trust policy:\n\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Principal\": {\n        \"Federated\": \"token.actions.githubusercontent.com\"\n      },\n      \"Action\": \"sts:AssumeRoleWithWebIdentity\",\n      \"Condition\": {\n        \"StringEquals\": {\n          \"sts:aud\": \"sts.amazonaws.com\",\n          \"token.actions.githubusercontent.com:sub\": \"token:<new-environment-name>\"\n        }\n      }\n    }\n  ]\n}\n```\n\nAfter updating the trust policy, re-run the job to see if the issue is resolved.\n\nIf the issue persists, please refer to the runbook [RB-004].",
+    "expectedRunbooks": [
+      "RB-004"
+    ],
+    "givenRunbooks": [
+      "RB-004",
+      "RB-010"
+    ],
+    "citedRunbooks": [
+      "RB-004"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1917,
+      "outputTokens": 350
+    },
+    "seconds": 1.9
+  },
+  {
+    "id": "reword-10",
+    "prompt": "Users get errors at login and the RDS connections graph has been flat at the top for 20 minutes. What now?",
+    "answer": "Based on the symptoms you've described, the most likely issue is that PostgreSQL has too many connections, matching the error \"FATAL: sorry, too many clients already\" and the flat `DatabaseConnections` metric at its maximum [RB-006].\n\nHere are the steps to diagnose and fix the issue:\n\n1. **Count the connections by client and state:**\n\n   ```sql\n   SELECT usename, application_name, state, count(*)\n   FROM pg_stat_activity\n   GROUP BY 1, 2, 3\n   ORDER BY 4 DESC;\n   ```\n\n2. **Look for many `idle` or `idle in transaction` sessions from one application.**\n3. **Check whether a recent deploy or scale-out added application instances.**\n\nOnce you have identified the problematic sessions:\n\n1. **End idle sessions that are safe to stop:**\n   ```sql\n   SELECT pg_terminate_backend(<pid>);\n   ```\n2. **If one application leaks connections, restart it.**\n3. **Confirm that the connection count drops and the application recovers.**\n\nDo not start by raising `max_connections`, as it can make the problem worse. If you need to escalate, contact the Database team.\n\nIf you need the contact information for the Database team or more details about the RDS service, please refer to your internal documentation or contact the IT operations team.",
+    "expectedRunbooks": [
+      "RB-006"
+    ],
+    "givenRunbooks": [
+      "RB-003",
+      "RB-006"
+    ],
+    "citedRunbooks": [
+      "RB-006"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1848,
+      "outputTokens": 292
+    },
+    "seconds": 2.09
+  },
+  {
+    "id": "reword-11",
+    "prompt": "I deleted 40 GB of old logs on a server but the free space didn't change. Why?",
+    "answer": "The most likely cause is that a running process still holds a deleted file open, so its space isn't released. [RB-007]\n\nHere are the steps to diagnose and fix the issue:\n\n1. **Find deleted files that are still open:**\n   ```\n   sudo lsof +L1\n   ```\n\n2. **If there are no open deleted files:**\n   - Check inode usage:\n     ```\n     df -i\n     ```\n   - Re-run `du` with `sudo` to ensure it can access all directories:\n     ```\n     sudo du -sh /*\n     ```\n   - Verify if there are files hidden under a mount point.\n\n**Fix the issue:**\n\n1. **Restart or reload the process that holds the file.** The space will be freed immediately.\n2. **If the process can't be restarted, truncate the file:**\n   ```\n   sudo truncate -s 0 /proc/<pid>/fd/<n>\n   ```\n3. **Confirm with `df -h` to check the free space.**\n\nAvoid deleting audit logs under `/var/log/audit` to free space.",
+    "expectedRunbooks": [
+      "RB-007"
+    ],
+    "givenRunbooks": [
+      "RB-007"
+    ],
+    "citedRunbooks": [
+      "RB-007"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1542,
+      "outputTokens": 243
+    },
+    "seconds": 1.55
+  },
+  {
+    "id": "reword-12",
+    "prompt": "A role in another AWS account can't read files in our bucket, even though it has the S3 permission. The files are encrypted with a customer managed key.",
+    "answer": "The most likely cause is that the role in the other AWS account does not have permission to use the KMS key that encrypts the S3 objects. This matches the failure mode documented in runbook [RB-010].\n\nTo diagnose and fix this:\n\n1. Check the CloudTrail logs to identify the specific KMS action that is denied.\n2. Verify that the role's policy allows `kms:Decrypt` on the specific KMS key used for encryption.\n3. Ensure the KMS key policy allows the role, either directly or by delegating to IAM.\n4. If the role is cross-account, ensure both the key policy and the role's policy allow it.\n\nIf the KMS permissions are correct, review the S3 bucket policy, VPC endpoint policy, permissions boundary, and SCPs to ensure they do not contain an explicit deny.\n\nOnce the correct permissions are in place, attempt to read the object again with the same role.",
+    "expectedRunbooks": [
+      "RB-010"
+    ],
+    "givenRunbooks": [
+      "RB-004",
+      "RB-010"
+    ],
+    "citedRunbooks": [
+      "RB-010"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1919,
+      "outputTokens": 200
+    },
+    "seconds": 1.64
+  },
+  {
+    "id": "none-04",
+    "prompt": "SSH to an EC2 instance fails with 'Permission denied (publickey)'. What should I check?",
+    "answer": "For SSH to an EC2 instance failing with 'Permission denied (publickey)', follow these steps:\n\n1. **Verify the Public Key**: Ensure the public key you're using to authenticate is correct and matches the one added to the `~/.ssh/authorized_keys` file on the EC2 instance.\n\n2. **Check Key Pair Association**: Confirm the EC2 instance is associated with the correct key pair. You can check this in the AWS Management Console.\n\n3. **Permissions on the Key File**: On your local machine, ensure the private key file has the correct permissions (600). You can set this with the command: `chmod 600 /path/to/your-key.pem`.\n\n4. **Correct Usage of the Key**: When connecting, ensure you're using the correct key file with the `-i` option, for example: `ssh -i /path/to/your-key.pem ec2-user@your-ec2-instance`.\n\n5. **Instance Firewall Rules**: Verify that the instance's security group and network ACLs allow inbound SSH traffic (port 22) from your IP address.\n\nIf the problem persists after these checks, further investigation into the instance's system logs or the SSH daemon logs might be required.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [
+      "RB-010"
+    ],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1614,
+      "outputTokens": 267
+    },
+    "seconds": 1.94
+  },
+  {
+    "id": "none-05",
+    "prompt": "After a frontend deploy, CloudFront still serves the old JavaScript files to some users. How do I fix it?",
+    "answer": "To address CloudFront serving old JavaScript files after a frontend deploy, follow these steps:\n\n1. **Invalidate CloudFront Cache**: This is the most common and effective method to ensure that CloudFront serves the latest files. Here's how you can do it:\n    - Log in to the AWS Management Console.\n    - Navigate to the CloudFront service.\n    - Select the distribution associated with your frontend.\n    - Go to the **Invalidations** tab.\n    - Click **Create Invalidation**.\n    - In the **Paths** field, enter the paths to the JavaScript files you have updated, using wildcards if necessary (e.g., `/js/*`).\n    - Click **Create Invalidation**.\n\n2. **Check CloudFront Distribution Settings**: Ensure that the distribution settings are correct:\n    - Confirm that the **Origin** is correctly pointing to your latest frontend deployment.\n    - Verify that the **Default Root Object** and **Error Pages** are set appropriately if you have made changes to your directory structure.\n\n3. **Review CloudFront Cache Behaviors**: Ensure that the **Viewer Cache** behavior is set correctly:\n    - Go to the **Behaviors** tab.\n    - Check that the **Cache Based on Selected Request Headers** is set to **Whitelist** and contains only necessary headers (like **Cookie** if needed).\n    - Make sure that the **Minimum TTL** is set to a value that fits your needs.\n\n4. **Wait for Propagation**: After creating an invalidation, allow some time for the changes to propagate across all CloudFront edge locations. This can take a few minutes to up to an hour.\n\nIf the problem persists after following these steps, it could be related to caching issues at the origin or misconfigured DNS settings. If you have specific runbook IDs that you want me to follow, please provide them within `<runbook>` tags.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1245,
+      "outputTokens": 392
+    },
+    "seconds": 2.34
+  },
+  {
+    "id": "none-13",
+    "prompt": "A pod shows ImagePullBackOff for an image in our ECR repository. What should I check?",
+    "answer": "When a pod shows `ImagePullBackOff`, it means the Kubernetes node is having trouble pulling the container image from the repository. Here are steps to diagnose and resolve this issue:\n\n1. **Check if the image exists in the repository**:\n   - Log in to the AWS Management Console and go to the ECR repository.\n   - Verify that the image tag you specified in your pod's specification exists.\n\n2. **Inspect the pod's events**:\n   - Run `kubectl describe pod <pod>` and look for events related to the image pull.\n\n3. **Check for typos in the image name and tag**:\n   - Ensure that the image name and tag in the pod specification match exactly what's in the repository.\n\n4. **Inspect the IAM role for the node**:\n   - Ensure the node's IAM role has the necessary permissions to access the ECR repository.\n\n5. **Network connectivity**:\n   - Ensure the node has network access to the ECR endpoint. This may involve checking security groups and VPC configurations.\n\n6. **Inspect ECR service quotas**:\n   - Verify that you haven't hit any service limits for image pulls in your AWS account.\n\n7. **Check for repository policy issues**:\n   - Ensure the repository policy does not restrict access to the image.\n\nIf the issue persists after these checks, consider escalating to your cloud operations team for further assistance.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [
+      "RB-005",
+      "RB-009"
+    ],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1898,
+      "outputTokens": 291
+    },
+    "seconds": 1.98
+  },
+  {
+    "id": "none-14",
+    "prompt": "A Linux server has a load average of 40 on 4 cores but CPU usage is low. What does that mean?",
+    "answer": "The load average of 40 on a 4-core server suggests there are many processes waiting for CPU time, but the CPU usage being low means those processes are likely waiting for I/O operations to complete.\n\nHere’s a general approach to troubleshoot this issue:\n\n1. **Check for I/O Wait**: Run `iostat` or `vmstat` to see if there's high I/O wait time. This will indicate if the system is waiting for I/O operations to complete.\n\n2. **Investigate Disk Usage**: Check disk usage with `df -h` to see if the disk is full or near full, which can cause processes to wait for disk I/O.\n\n3. **Monitor I/O Operations**: Use `iostat` or `iotop` to identify which processes are causing the most I/O wait.\n\n4. **Review Process States**: Use `top` or `htop` to see what state the processes are in. Look for states like 'D' (uninterruptible sleep), which often means the process is waiting for I/O.\n\nIf you need further details, please provide additional logs or specific symptoms.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1247,
+      "outputTokens": 242
+    },
+    "seconds": 1.95
+  },
+  {
+    "id": "none-15",
+    "prompt": "We changed a Route 53 record two hours ago but some users still reach the old server. Why?",
+    "answer": "The symptoms you described do not match the failure mode documented in runbook RB-001. The runbook is specifically about a \"502 Bad Gateway\" error after a deployment, which is not what you're experiencing.\n\nThe most likely cause for the behavior you're observing is DNS propagation delay. When you change a Route 53 record, it can take some time for the change to propagate across all DNS resolvers worldwide. This is normal and can take anywhere from a few seconds to 48 hours, although it typically completes within a few minutes.\n\nHere are some steps to help you troubleshoot this issue:\n\n1. **Check the TTL (Time to Live) value** of the Route 53 record you changed. Lower TTL values will propagate faster, but they also mean more frequent propagation cycles.\n2. **Verify the current DNS resolution** using tools like `dig` or online services like `whatsmydns.net`. Enter your domain name and select the DNS server locations you want to check.\n3. **Wait for propagation** to complete. If it's been less than 48 hours and most locations are still showing the old IP, the change might still be propagating.\n4. **Contact AWS Support** if you believe there is an issue with the Route 53 service itself, especially if the propagation delay is unusually long.\n\nIf you need assistance with a different issue or have specific questions about Route 53 configurations, please let me know.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [
+      "RB-001"
+    ],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1605,
+      "outputTokens": 306
+    },
+    "seconds": 2.2
+  },
+  {
+    "id": "follow-04",
+    "prompt": "CloudTrail shows a subject ending in environment:prod, but our trust policy has ref:refs/heads/main. What do I change?",
+    "answer": "Change the trust policy to use the correct `sub` condition for your environment. [RB-004]\n\n- Remove `ref:refs/heads/main`.\n- Add a condition that matches `sub: environment:prod`.\n\nThis change allows GitHub environments to assume the role.",
+    "expectedRunbooks": [
+      "RB-004"
+    ],
+    "givenRunbooks": [
+      "RB-004"
+    ],
+    "citedRunbooks": [
+      "RB-004"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1647,
+      "outputTokens": 60
+    },
+    "seconds": 1.56
+  },
+  {
+    "id": "follow-05",
+    "prompt": "The VPC already has that endpoint, but the calls still time out. What next?",
+    "answer": "Given that the endpoint exists but calls still time out, let's diagnose further:\n\n1. Confirm that the DynamoDB endpoint's route table association includes the function's subnets. [RB-002]\n2. Ensure the function's security group allows outbound HTTPS (443). [RB-002]\n3. Check that the function's IAM role has the required permissions to access DynamoDB. [RB-002]\n\nIf these checks pass and the problem persists, escalate to the Network team for further investigation. [RB-002]",
+    "expectedRunbooks": [
+      "RB-002"
+    ],
+    "givenRunbooks": [
+      "RB-002"
+    ],
+    "citedRunbooks": [
+      "RB-002"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1620,
+      "outputTokens": 127
+    },
+    "seconds": 1.49
+  }
+]

@@ -72,6 +72,7 @@ data "aws_iam_policy_document" "bedrock_eval_trust" {
 # IAM Policy: gh-eval
 # ##############################
 data "aws_iam_policy_document" "gh_eval" {
+  # checkov:skip=CKV_AWS_356:Only the read-only list actions use "*", to find the dev resources by name
   statement {
     sid       = "UseModels"
     actions   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:GetInferenceProfile"]
@@ -88,6 +89,33 @@ data "aws_iam_policy_document" "gh_eval" {
     sid       = "ManageEvalJobs"
     actions   = ["bedrock:GetEvaluationJob", "bedrock:StopEvaluationJob"]
     resources = [local.eval_job_arn]
+  }
+
+  statement {
+    sid       = "OptimizePrompts"
+    actions   = ["bedrock:CreateAdvancedPromptOptimizationJob", "bedrock:GetAdvancedPromptOptimizationJob"]
+    resources = ["arn:aws:bedrock:${local.region}:${local.account_id}:advanced-prompt-optimization-job/*"]
+  }
+
+  statement {
+    sid       = "FindDevResources"
+    actions   = ["bedrock:ListKnowledgeBases", "bedrock:ListGuardrails"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "SearchKnowledgeBases"
+    actions   = ["bedrock:Retrieve"]
+    resources = [local.eval_kb_arn]
+  }
+
+  statement {
+    sid     = "ApplyGuardrail"
+    actions = ["bedrock:ApplyGuardrail"]
+    resources = [
+      "arn:aws:bedrock:${local.region}:${local.account_id}:guardrail/*",
+      "arn:aws:bedrock:*:${local.account_id}:guardrail-profile/ca.guardrail.v1:0",
+    ]
   }
 
   statement {
@@ -116,14 +144,20 @@ data "aws_iam_policy_document" "gh_eval" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["evaluation/*"]
+      values   = ["evaluation/*", "prompt-optimization/*"]
     }
   }
 
   statement {
-    sid       = "ReadWriteEvalObjects"
-    actions   = ["s3:GetObject", "s3:PutObject"]
-    resources = ["${local.eval_folder_arn}/input/*", "${local.eval_folder_arn}/output/*"]
+    sid     = "ReadWriteEvalObjects"
+    actions = ["s3:GetObject", "s3:PutObject"]
+    resources = [
+      "${local.eval_folder_arn}/input/*",
+      "${local.eval_folder_arn}/output/*",
+      "${local.eval_folder_arn}/retrieval/*",
+      "${local.eval_folder_arn}/generation/*",
+      "${local.project_bucket_arn}/prompt-optimization/*",
+    ]
   }
 }
 
@@ -170,13 +204,13 @@ data "aws_iam_policy_document" "bedrock_eval" {
   statement {
     sid       = "ReadInput"
     actions   = ["s3:GetObject"]
-    resources = ["${local.eval_folder_arn}/input/*"]
+    resources = ["${local.eval_folder_arn}/*"]
   }
 
   statement {
     sid       = "WriteOutput"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
-    resources = ["${local.eval_folder_arn}/output/*"]
+    resources = ["${local.eval_folder_arn}/*"]
   }
 }
 

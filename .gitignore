@@ -257,10 +257,13 @@ tfplan
 *.tfplan
 tfplan.json
 plan.json
+plan.txt
 
 # checkov
 results_*.sarif
 
 # Evaluation results
-evaluation/model/results/
-evaluation/rag/results/
+results/
+prompt-optimization/output/
+evaluation/retrieval/output/
+evaluation/generation/output/

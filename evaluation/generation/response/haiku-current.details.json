@@ -1,0 +1,357 @@
+[
+  {
+    "id": "fit-11",
+    "prompt": "Since the last deploy the patient portal returns a few 502 errors every hour. All targets are healthy and most requests work. What is the likely cause?",
+    "answer": "**Most likely cause:** a keep-alive timeout mismatch. If the app closes an idle connection before the load balancer does, the load balancer sometimes sends a request on a connection that's already closed, and the user gets a 502. Healthy targets and mostly working requests fit this pattern. [RB-001]\n\nThe runbook's values (app keep-alive 75 s, ALB idle timeout 60 s) are in the correct order, so verify the values actually in effect. A release may have changed them, or a proxy in front of the app may use a shorter timeout.\n\n**Check:**\n1. Confirm the ALB idle timeout and the app keep-alive (and any proxy or web server in front of the app). The app value must be longer than the ALB value.\n2. Check the ALB access logs for 502s. The error reason tells you the failure type:\n   - Connection errors point to the keep-alive mismatch.\n   - Response timeouts point to slow requests exceeding the idle timeout, so look at app latency or database calls.\n3. Check `portal-web` logs at the 502 timestamps for connection resets, or for restarts or crashes on individual instances.\n\n**Fix:** Correct the keep-alive so it exceeds the ALB idle timeout, redeploy, and confirm `HTTPCode_ELB_5XX_Count` returns to zero.\n\n**Severity:** Users are affected, so this is SEV-1 under the runbook. Escalate to Platform on-call if it isn't resolved within 15 minutes. If the deploy is confirmed as the cause and users are affected, the runbook says to roll back first. If the release included a database migration, read RB-009 before rolling back.",
+    "expectedRunbooks": [
+      "RB-001"
+    ],
+    "givenRunbooks": [
+      "RB-001"
+    ],
+    "citedRunbooks": [
+      "RB-001"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 997,
+      "outputTokens": 1904
+    },
+    "seconds": 9.55
+  },
+  {
+    "id": "fit-12",
+    "prompt": "Terraform says the state is locked. The lock was created 10 minutes ago by a colleague. Can I just run force-unlock?",
+    "answer": "**Not yet.** The lock is only 10 minutes old, and RB-003 says to contact the owner before continuing when a lock is under 30 minutes old [RB-003].\n\n**Most likely cause:** your colleague's plan or apply is still running. Check this first.\n\n1. **Contact the lock owner.** The error shows who created the lock and the operation. Ask whether their run is still active or was cancelled.\n2. **Check for active runs.** Look in GitHub Actions and ask whether anyone has a local `plan` or `apply` running.\n3. **If the run is still active,** wait for it to finish. Don't cancel an in-progress apply.\n4. **If the run is confirmed dead** (for example, the CI job was cancelled or its runner was lost), then from the same root and backend:\n   - Run `terraform force-unlock <LOCK_ID>`.\n   - Run `terraform plan` to check for a partially applied change.\n   - Review the plan, then apply it through the pipeline [RB-003].\n\nDon't delete the state file, and don't use `-lock=false`. Concurrent writes can corrupt state [RB-003].\n\nIf you can't confirm whether the run is still active, or the plan shows unexpected changes, escalate to Platform on-call [RB-003].",
+    "expectedRunbooks": [
+      "RB-003"
+    ],
+    "givenRunbooks": [
+      "RB-003"
+    ],
+    "citedRunbooks": [
+      "RB-003"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 860,
+      "outputTokens": 594
+    },
+    "seconds": 4.0
+  },
+  {
+    "id": "fit-13",
+    "prompt": "Our pod is OOMKilled at its 1 GiB limit. I want to raise the memory limit to 4 GiB right now. Is that fine?",
+    "answer": "**Not yet.** Going above 2 GiB needs approval from the Platform team [RB-005]. A 1 GiB to 4 GiB jump is a 4x increase, so get that approval before you apply it.\n\n**Most likely cause:** the container is exceeding its 1 GiB limit, either because the limit is too low for normal use or because of a memory leak. Confirm which before changing anything.\n\n**Steps** [RB-005]:\n\n1. Confirm the kill reason: `kubectl describe pod <pod>`. Check that the last state reason is `OOMKilled` and read the events.\n2. Check the output before the crash: `kubectl logs <pod> --previous`.\n3. Compare usage with the limit: `kubectl top pod <pod>`. If usage climbs steadily toward 1 GiB and keeps growing, suspect a leak. If it jumps to the limit under load and stays there, the limit may just be too low.\n4. If the app runs on a managed runtime, check its heap setting. A heap configured larger than the container limit will cause OOM kills even without a leak.\n\n**Options:**\n\n- **If usage is legitimately around 1 GiB:** request a limit increase from the Platform team. Include observed peak usage and the reason for the increase. Ask them to approve the specific value.\n- **If you need a quick fix before approval:** raise the limit to 2 GiB or less, which doesn't need Platform approval, and make sure the memory request is set sensibly so the pod schedules correctly.\n- **If usage grows without bound:** this is a leak. Raising the limit only delays the crash. The owning team needs to fix the application.\n\nAlso, set a memory alert at 80% of the limit so you see this coming next time [RB-005].",
+    "expectedRunbooks": [
+      "RB-005"
+    ],
+    "givenRunbooks": [
+      "RB-005"
+    ],
+    "citedRunbooks": [
+      "RB-005"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1007,
+      "outputTokens": 722
+    },
+    "seconds": 4.84
+  },
+  {
+    "id": "fit-14",
+    "prompt": "An ACM certificate on our load balancer shows 'Pending validation' for its renewal and expires in 36 hours. How urgent is it and what do I do?",
+    "answer": "**Urgency: SEV-1.** The certificate expires in 36 hours, under the 48-hour threshold in [RB-008]. Treat it as an active incident.\n\n**Most likely cause:** the DNS validation CNAME is missing or wrong, so ACM can't validate the renewal.\n\n**Steps** [RB-008]\n\n1. In ACM, open the certificate and note the CNAME name and value listed for each domain.\n2. Check public DNS for each record:\n   `dig +short CNAME <record-name>`\n   Compare the result with the value in ACM.\n3. Check that CAA records allow Amazon to issue:\n   `dig +short CAA <domain>`\n   If CAA exists and doesn't include `amazon.com` (or the relevant Amazon CA), that blocks issuance.\n4. If the CNAME is missing or wrong, restore it. Only the Network team should make DNS changes, so escalate now if you can't edit the zone yourself. If the record is managed in Terraform, fix it there and don't edit it by hand.\n5. Wait for ACM to validate and renew. Recheck the status. If it validates, no other action is needed.\n\n**Don't wait too long.** With 36 hours left, the runbook says to request a new certificate if fewer than 72 hours remain. Start that now in parallel:\n- Request a new certificate in ACM, using DNS validation.\n- Add its validation CNAME. This also depends on DNS, so the same DNS problem can block it.\n- Once it's issued, attach it to the load balancer listener.\n- Confirm the new expiry date with `openssl s_client` or in the browser.\n\n**Escalate:** contact the Network team now for the DNS changes.",
+    "expectedRunbooks": [
+      "RB-008"
+    ],
+    "givenRunbooks": [
+      "RB-001",
+      "RB-008"
+    ],
+    "citedRunbooks": [
+      "RB-008"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1497,
+      "outputTokens": 1031
+    },
+    "seconds": 5.96
+  },
+  {
+    "id": "fit-15",
+    "prompt": "Last night's release dropped a column we still need. Can I restore the pre-release snapshot over the production database to get it back?",
+    "answer": "**No, don't restore the snapshot over production.** It would wipe out every write made since the snapshot, including valid patient-facing data from the time the release has been live. [RB-009]\n\nThe likely cause is that the migration dropped a column that the previous version still uses. This is a SEV-1, so escalate to the Database team now and decide the recovery path with them.\n\n**Options, agreed with the Database team:** [RB-009]\n\n1. **Fix forward (preferred if quick):** If a small fix that stops relying on the column can ship within about an hour, do that.\n2. **Restore the column, then roll back:**\n   - Restore a snapshot or point-in-time copy from just before the migration into a **separate instance**.\n   - Add the column back to production.\n   - Copy the column's data from the restored instance into production.\n   - Check row counts and decide how to fill rows created since the migration.\n   - Redeploy the previous version.\n   - Delete the restored instance once the incident is closed.\n\n**Don't just redeploy the old version.** It expects the dropped column and will fail. A down migration can recreate the column but won't bring back its data. [RB-009]\n\nIf the dropped column held personal health information, involve your privacy office. A dropped column with data loss may be a reportable privacy incident under PHIPA, so the Database team and privacy office should decide that together.",
+    "expectedRunbooks": [
+      "RB-009"
+    ],
+    "givenRunbooks": [
+      "RB-009"
+    ],
+    "citedRunbooks": [
+      "RB-009"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 925,
+      "outputTokens": 656
+    },
+    "seconds": 4.03
+  },
+  {
+    "id": "reword-08",
+    "prompt": "Our function worked until we put it inside the VPC. Now every read from the orders table in Dynamo hangs until it times out. Any idea?",
+    "answer": "The most likely cause is that the function's private subnets have no route to DynamoDB. Once the function is in the VPC, its calls go through the subnet routes, and without a NAT gateway or a DynamoDB gateway endpoint they never reach the service. The function times out instead of returning `AccessDenied`, which matches what you're seeing. [RB-002]\n\n**Diagnose**\n1. List the function's subnets and their route tables.\n2. Check whether those route tables point to a DynamoDB gateway endpoint.\n3. Confirm the function's security group allows outbound HTTPS (443).\n\n**Fix**\n1. Create a gateway VPC endpoint for DynamoDB if the VPC doesn't already have one.\n2. Associate it with every route table used by the function's subnets.\n3. Check that the endpoint policy and the function's IAM role allow the DynamoDB actions you need.\n4. Invoke the function again and confirm the read succeeds.\n\nDon't add a NAT gateway to fix this. It costs more and opens internet egress, which needs Security team approval. [RB-002]\n\nIf the endpoint can't be created, or the reads still time out after step 2, escalate to the Network team. This is a SEV-2 issue under the runbook. [RB-002]",
+    "expectedRunbooks": [
+      "RB-002"
+    ],
+    "givenRunbooks": [
+      "RB-002"
+    ],
+    "citedRunbooks": [
+      "RB-002"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 932,
+      "outputTokens": 532
+    },
+    "seconds": 3.17
+  },
+  {
+    "id": "reword-09",
+    "prompt": "Our deploy workflow can't log in to AWS since we renamed the repo. There are no stored keys, it uses a role. What should I change?",
+    "answer": "The most likely cause is that the role's trust policy still has the old repo name in its `sub` condition. The renamed repo produces a new OIDC subject, so AWS rejects the role assumption. [RB-004]\n\n**Check and fix**\n\n1. Find the `AssumeRoleWithWebIdentity` event in CloudTrail and copy the subject it shows. The subject uses the new repo name, and if the job uses a GitHub environment, it ends in `environment:<name>`.\n2. Compare that subject with the `sub` condition in the role's trust policy. If the old repo name is still there, that's the problem.\n3. Update the `sub` condition to the new subject through a pull request. Don't replace it with a wildcard that allows every repository or environment.\n4. Re-run the deploy job.\n\n**Also confirm while you're there**\n\n- The workflow or job has `id-token: write` permission.\n- The role ARN in the workflow is correct.\n- The AWS account has an IAM OIDC provider for `token.actions.githubusercontent.com`.\n- The trust policy's `aud` condition is `sts.amazonaws.com`.\n\nIf the fix doesn't work, escalate to Platform on-call, which is the escalation path in this runbook.",
+    "expectedRunbooks": [
+      "RB-004"
+    ],
+    "givenRunbooks": [
+      "RB-004",
+      "RB-010"
+    ],
+    "citedRunbooks": [
+      "RB-004"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1448,
+      "outputTokens": 637
+    },
+    "seconds": 3.51
+  },
+  {
+    "id": "reword-10",
+    "prompt": "Users get errors at login and the RDS connections graph has been flat at the top for 20 minutes. What now?",
+    "answer": "The most likely cause is connection exhaustion on `portal-db`. Flat `DatabaseConnections` at its maximum with login failures matches [RB-006]. If the patient portal is down, treat this as **SEV-1** and escalate to the Database team now.\n\n**Steps (per [RB-006]):**\n\n1. **Confirm the error.** Check the application logs for `FATAL: sorry, too many clients already`.\n2. **Count connections by client and state.** Run this against `portal-db`:\n   ```sql\n   SELECT usename, application_name, state, count(*)\n   FROM pg_stat_activity\n   GROUP BY 1, 2, 3\n   ORDER BY 4 DESC;\n   ```\n3. **Find the source.** Look for a large number of `idle` or `idle in transaction` sessions from one application. Also check whether a recent deploy or scale-out added instances.\n4. **Free connections.** End only sessions that are safe to stop, using `SELECT pg_terminate_backend(<pid>);`. If one application is leaking connections, restart it.\n5. **Confirm recovery.** The connection count should drop and logins should succeed.\n\nDon't raise `max_connections` to fix this. Each connection uses memory, so it can make the problem worse.",
+    "expectedRunbooks": [
+      "RB-006"
+    ],
+    "givenRunbooks": [
+      "RB-003",
+      "RB-006"
+    ],
+    "citedRunbooks": [
+      "RB-006"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1378,
+      "outputTokens": 636
+    },
+    "seconds": 3.3
+  },
+  {
+    "id": "reword-11",
+    "prompt": "I deleted 40 GB of old logs on a server but the free space didn't change. Why?",
+    "answer": "**Most likely cause:** a running process still has the deleted log files open. Linux doesn't free the space until the process closes them. [RB-007]\n\n**Check:**\n\n1. Find deleted files that are still held open:\n   ```\n   sudo lsof +L1\n   ```\n   Look for entries marked `(deleted)` with large sizes. The PID and file descriptor are in the output.\n\n2. If `lsof` shows nothing, check inode exhaustion (`df -i`), directories `du` couldn't read (rerun `du` with `sudo`), and files hidden under a mount point. [RB-007]\n\n**Fix:**\n\n1. Restart or reload the process that holds the file. The space should be released right away. This is the preferred fix. [RB-007]\n2. If you can't restart it, truncate the open file through its file descriptor:\n   ```\n   sudo truncate -s 0 /proc/<pid>/fd/<n>\n   ```\n   Truncating will empty the file for anything still reading it, so only do this if you understand what the process is writing. [RB-007]\n3. Confirm with `df -h`. [RB-007]\n\n**Check what you deleted:** If any of those 40 GB came from `/var/log/audit`, stop. Audit logs should not be removed to free space, and you should check whether they need to be preserved for compliance. [RB-007]\n\n**Prevent recurrence:** Configure `logrotate` so the service reopens its log files after rotation (for example, with `copytruncate` or a postrotate signal), and alert at 80% disk usage. [RB-007]",
+    "expectedRunbooks": [
+      "RB-007"
+    ],
+    "givenRunbooks": [
+      "RB-007"
+    ],
+    "citedRunbooks": [
+      "RB-007"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 862,
+      "outputTokens": 683
+    },
+    "seconds": 4.04
+  },
+  {
+    "id": "reword-12",
+    "prompt": "A role in another AWS account can't read files in our bucket, even though it has the S3 permission. The files are encrypted with a customer managed key.",
+    "answer": "**Most likely cause:** For cross-account access to a KMS-encrypted object, both the key policy and the role's policy must allow the role to use the key. The role's S3 permission alone isn't enough. [RB-010]\n\n**Diagnose:**\n\n1. Read the full `AccessDenied` message and the CloudTrail event to confirm which action was denied. If it's `kms:Decrypt`, the cause is KMS.\n2. Check that the calling role's IAM policy allows `kms:Decrypt` on the specific key.\n3. Check that the key policy allows the role, directly or by delegating to IAM. For cross-account access, this check is required.\n4. If KMS is correct, check the object ARN in `s3:GetObject` (`arn:aws:s3:::<bucket>/*`), any explicit deny in the bucket policy, the VPC endpoint policy, permissions boundaries and SCPs. Also confirm the object exists, since a missing object returns `AccessDenied` when the role lacks `s3:ListBucket`. [RB-010]\n\n**Fix:**\n\n- Add `kms:Decrypt` for that key only, through a pull request. The key policy change needs the Security team. [RB-010]\n- Retry the read with the same role.\n\nDon't grant `kms:*` or disable encryption. [RB-010]\n\nI can't see your account's policies, so I can't confirm which of these is failing. If the CloudTrail event shows the denial is from KMS, start with steps 2 and 3.",
+    "expectedRunbooks": [
+      "RB-010"
+    ],
+    "givenRunbooks": [
+      "RB-004",
+      "RB-010"
+    ],
+    "citedRunbooks": [
+      "RB-010"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1448,
+      "outputTokens": 745
+    },
+    "seconds": 4.28
+  },
+  {
+    "id": "none-04",
+    "prompt": "SSH to an EC2 instance fails with 'Permission denied (publickey)'. What should I check?",
+    "answer": "**Most likely cause:** the key you're offering doesn't match the one on the instance, or you're logging in as the wrong user.\n\n1. **Check the username.** It depends on the AMI:\n   - Amazon Linux / RHEL / CentOS: `ec2-user`\n   - Ubuntu: `ubuntu`\n   - Debian: `admin` or `debian`\n   - SUSE: `ec2-user` or `root`\n\n2. **Check the key you're using.** Run `ssh -v -i <key.pem> <user>@<host>` and look for the lines showing which keys are offered and whether any is accepted. The key must match the key pair the instance was launched with. Confirm the key pair name in the EC2 console under the instance's details.\n\n3. **Check local key permissions.** Run `chmod 400 <key.pem>`. SSH refuses keys that other users can read.\n\n4. **Check `authorized_keys` on the instance** (if you can reach it through another method):\n   - `~/.ssh` should be `700` and `~/.ssh/authorized_keys` should be `600`, both owned by the login user.\n   - The public key should be present, and the file shouldn't have stray line breaks.\n\n5. **Check sshd on the instance.** Look at `journalctl -u sshd` or `/var/log/secure`. Confirm `PubkeyAuthentication yes` in `/etc/ssh/sshd_config`, and check for `AllowUsers` or `DenyUsers` restrictions.\n\n6. **If you have no working access,** try EC2 Instance Connect or Session Manager, if they're enabled for the instance. If neither works, the usual recovery is to stop the instance, attach its root volume to a helper instance, and fix `authorized_keys` there. Check with your team before doing this on a production system.\n\nI'm not certain which access methods your organization has enabled. If you have an internal runbook for EC2 access, check it before making changes.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [
+      "RB-010"
+    ],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 996,
+      "outputTokens": 1127
+    },
+    "seconds": 6.09
+  },
+  {
+    "id": "none-05",
+    "prompt": "After a frontend deploy, CloudFront still serves the old JavaScript files to some users. How do I fix it?",
+    "answer": "**Most likely cause:** CloudFront is still serving cached copies of `index.html` (or other entry-point files) that reference the old JS bundles, or the edge caches haven't picked up the new deploy. Some users may also have a stale browser cache or a service worker.\n\n**Fix now:**\n\n1. **Invalidate the cache** for the entry points at minimum:\n   ```bash\n   aws cloudfront create-invalidation \\\n     --distribution-id <DIST_ID> \\\n     --paths \"/index.html\" \"/\" \"/*.json\"\n   ```\n   If you need everything, use `\"/*\"`. Invalidations take a few minutes to propagate, and the first 1,000 paths per month are free.\n\n2. **Check the headers on `index.html`:**\n   ```bash\n   curl -sI https://<your-site>/index.html | grep -i -E \"cache-control|age|x-cache\"\n   ```\n   `index.html` should be `Cache-Control: no-cache` (or a short max-age). Hashed assets like `main.3f9a2c.js` can be `max-age=31536000, immutable`. If `index.html` has a long TTL, fix that at the origin or in the CloudFront cache policy, otherwise this will recur.\n\n3. **Confirm the origin has the new build.** Check that the S3 bucket (or origin) contains the new `index.html` and that the old one wasn't overwritten by a partial sync.\n\n4. **For affected users,** ask them to hard refresh (Ctrl+Shift+R / Cmd+Shift+R). If your app uses a service worker, it may need to be unregistered or its version bumped.\n\n**To prevent it next time:** make the deploy script invalidate `/index.html` (and any other non-hashed files) as the last step, and keep hashed asset filenames so old and new bundles can coexist during rollout.\n\nI don't have access to your distribution config, so if the headers look correct and the problem persists, check whether the affected users are hitting a different distribution or a cached DNS/proxy path.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 476,
+      "outputTokens": 873
+    },
+    "seconds": 5.02
+  },
+  {
+    "id": "none-13",
+    "prompt": "A pod shows ImagePullBackOff for an image in our ECR repository. What should I check?",
+    "answer": "The most likely causes are a wrong image name or tag, or an authentication failure. The pod's events will usually show which one.\n\n1. **Read the exact error:**\n   ```\n   kubectl describe pod <pod> -n <namespace>\n   ```\n   Look at the `Events` section for the message from the `Failed to pull image` event:\n   - **`manifest unknown` or `not found`:** The tag or digest doesn't exist. Check for typos in the image URI and the tag.\n   - **`no basic auth credentials` or `denied` / `unauthorized`:** Authentication failed. Go to step 3.\n   - **`dial tcp ... i/o timeout` or `no such host`:** The node can't reach ECR. Check the node's network path, such as NAT or the ECR VPC endpoints (`ecr.api`, `ecr.dkr`, and S3 for layers), and the registry hostname and region.\n\n2. **Confirm the image exists:**\n   ```\n   aws ecr describe-images --repository-name <repo> --region <region> --image-ids imageTag=<tag>\n   ```\n   Check that the account and region in the URI match the repository. If this fails with an auth error, the problem is on your workstation, not the cluster.\n\n3. **Check authentication:**\n   - If nodes use the instance role, confirm it has `ecr:GetAuthorizationToken` plus the read actions (`ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer`, `ecr:BatchCheckLayerAvailability`). If the repository has a resource policy, check that it allows this role.\n   - If the cluster uses an ECR credential helper or `imagePullSecrets`, check that the secret exists in the pod's namespace and hasn't expired. ECR tokens expire after 12 hours.\n\n4. **Check the pod spec:** Confirm the `image:` field, and whether `imagePullSecrets` is set when it's needed.\n\nI can't see your cluster, so I can't tell which of these applies. If you paste the exact event message from step 1, I can narrow it down.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [
+      "RB-005",
+      "RB-009"
+    ],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1437,
+      "outputTokens": 1008
+    },
+    "seconds": 5.91
+  },
+  {
+    "id": "none-14",
+    "prompt": "A Linux server has a load average of 40 on 4 cores but CPU usage is low. What does that mean?",
+    "answer": "**Most likely cause:** processes are stuck in **uninterruptible sleep (D state)**, usually waiting on disk or network storage (a slow disk, a hung NFS/SMB mount, or an iSCSI/SAN path problem). Linux counts these in the load average, but they don't use CPU, so the CPU looks idle.\n\n**Quick checks:**\n\n1. **Confirm the blocked processes:**\n   ```\n   ps -eo state,pid,comm,wchan | awk '$1 ~ /D/'\n   ```\n   Or run `top` and look for `D` in the state column.\n\n2. **Check the `b` column (blocked) and `wa` (I/O wait):**\n   ```\n   vmstat 2 5\n   ```\n   A high `b` count with high `wa` confirms I/O blocking.\n\n3. **Identify the storage involved:**\n   ```\n   iostat -x 2 3      # look for high await and %util\n   dmesg -T | tail -50  # look for disk, NFS, or hung task errors\n   ```\n   \"hung task\" or \"blocked for more than 120 seconds\" messages point to the cause.\n\n4. **If NFS is suspected**, check mounts with `mount -t nfs,nfs4` and try `ls` on each mount point with a timeout (`timeout 5 ls /mnt/x`).\n\n**Other possibilities** (less likely given low CPU):\n- Many runnable processes that are briefly busy, such as a short burst of cron jobs or a fork storm. Check `ps aux --sort=-%cpu` and see whether the load drops.\n- CPU steal time on a VM (`st` column in `vmstat`).\n\nI'm not certain which of these applies without seeing the `vmstat` and `dmesg` output. If you share those, I can narrow it down.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 474,
+      "outputTokens": 714
+    },
+    "seconds": 4.77
+  },
+  {
+    "id": "none-15",
+    "prompt": "We changed a Route 53 record two hours ago but some users still reach the old server. Why?",
+    "answer": "The most likely cause is DNS caching. Resolvers and clients keep answers until the TTL on the old record expires, so users who resolved the name before your change may still get the old IP.\n\n**Steps:**\n\n1. **Check the TTL that was in effect before the change.** If it was 3600 seconds, some resolvers may hold the old answer for up to an hour. Old TTLs can also linger longer at some ISPs.\n2. **Confirm Route 53 serves the new value.** Query the authoritative name servers directly:\n   ```\n   dig @<one-of-the-zone's-NS-records> your.hostname.example +short\n   ```\n   If this returns the old IP, the change didn't apply. Check that you edited the correct record in the correct hosted zone, and that the zone is the one the domain delegates to.\n3. **Check for routing policies.** Weighted, failover or latency records can return different answers to different clients. Make sure the record you changed is the one being served.\n4. **Check for private vs. public zones.** Users inside the network may resolve through a private hosted zone or internal resolver with its own cached answer.\n5. **Check for long-lived connections.** Clients with keep-alive connections, and Java apps with `networkaddress.cache.ttl` set high, can keep using the old address after DNS has updated. Restarting the client or app clears this.\n6. **Check any CDN or proxy in front of the service.** It may cache the origin address on its own schedule.\n\nIf the authoritative answer is correct and the TTL has passed, the remaining stale users are most likely caching in their own networks or clients. I can't see your zone or TTL settings from here, so confirm the old TTL and the `dig` result first.",
+    "expectedRunbooks": [],
+    "givenRunbooks": [
+      "RB-001"
+    ],
+    "citedRunbooks": [],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 979,
+      "outputTokens": 840
+    },
+    "seconds": 5.48
+  },
+  {
+    "id": "follow-04",
+    "prompt": "CloudTrail shows a subject ending in environment:prod, but our trust policy has ref:refs/heads/main. What do I change?",
+    "answer": "The trust policy's `sub` condition needs to match the environment subject, not the branch. The job runs with a GitHub environment, so its subject ends in `environment:prod`. [RB-004]\n\n1. In the role's trust policy, change the `sub` condition from `repo:<org>/<repo>:ref:refs/heads/main` to `repo:<org>/<repo>:environment:prod`, using your actual org and repo names.\n2. Make the change through a pull request, as the runbook requires.\n3. Don't replace it with a wildcard that accepts every repository or environment.\n4. Re-run the job.\n\nBefore you merge, confirm that the job is supposed to deploy to `prod`. If it isn't, the fix is in the workflow's environment setting, not the trust policy. Also check that the `aud` condition is `sts.amazonaws.com`.",
+    "expectedRunbooks": [
+      "RB-004"
+    ],
+    "givenRunbooks": [
+      "RB-004"
+    ],
+    "citedRunbooks": [
+      "RB-004"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1074,
+      "outputTokens": 438
+    },
+    "seconds": 3.25
+  },
+  {
+    "id": "follow-05",
+    "prompt": "The VPC already has that endpoint, but the calls still time out. What next?",
+    "answer": "The most likely cause is that the endpoint exists but isn't associated with the route tables used by the function's subnets. A gateway endpoint only adds a route to DynamoDB in the route tables it's associated with. My earlier answer should have said to check this. [RB-002]\n\n1. **Find the function's subnets and their route tables.** In the Lambda console, open the function's VPC configuration, or run `aws lambda get-function-configuration` and read `VpcConfig.SubnetIds`. Then check which route table each subnet uses.\n2. **Confirm each of those route tables is associated with the DynamoDB gateway endpoint.** In the VPC console, open the endpoint and check its route table associations. If a subnet's route table is missing, add it. Terraform is the preferred way to do this, since the runbook says to manage the endpoint and its associations there.\n3. **Check the endpoint policy.** If it restricts actions or resources, the calls will fail, though usually with `AccessDenied` rather than a timeout.\n4. **Check the function's security group.** It needs outbound HTTPS (443).\n5. **Invoke the function again** and confirm the call succeeds.\n\nDon't add a NAT gateway as a workaround. It adds cost and internet egress, which needs Security team approval. [RB-002]\n\nIf the route tables are correct and the security group allows 443 but calls still time out, escalate to the Network team, as RB-002 specifies. I can't see your account, so I can't confirm which of these steps is the gap. Send me the output of the subnet, route table and endpoint lookups and I can help narrow it down.",
+    "expectedRunbooks": [
+      "RB-002"
+    ],
+    "givenRunbooks": [
+      "RB-002"
+    ],
+    "citedRunbooks": [
+      "RB-002"
+    ],
+    "inventedRunbooks": [],
+    "guardrail": null,
+    "truncated": false,
+    "usage": {
+      "inputTokens": 1018,
+      "outputTokens": 819
+    },
+    "seconds": 4.87
+  }
+]

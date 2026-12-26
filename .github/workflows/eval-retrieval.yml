@@ -1,0 +1,189 @@
+# Scores the knowledge base search with Bedrock evaluation jobs. Manual only.
+#
+# Synthetic data only: the judge runs outside Canada, and artifacts of this repo are public.
+name: eval-retrieval
+
+on:
+  # checkov:skip=CKV_GHA_7:The input only chooses what to evaluate; it does not change what is built.
+  workflow_dispatch:
+    inputs:
+      method:
+        description: Search method to evaluate
+        required: true
+        type: choice
+        default: default
+        options: [default, reranker, both]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-retrieval
+  cancel-in-progress: false
+
+env:
+  DATASET: evaluation/retrieval/input/dataset.jsonl
+  EVALUATOR_MODEL: global.anthropic.claude-sonnet-4-6
+  KNOWLEDGE_BASE_NAME: aws-bedrock-ai-assistant-dev-runbooks
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: eval # master only
+    permissions:
+      contents: read
+      id-token: write # AWS OIDC
+    defaults:
+      run:
+        shell: bash
+    env:
+      S3_FOLDER: s3://${{ vars.PROJECT_BUCKET }}/evaluation/retrieval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_EVAL_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: start evaluation jobs
+        id: start
+        env:
+          METHOD: ${{ inputs.method }}
+          ROLE: ${{ vars.BEDROCK_ROLE_EVAL_ARN }}
+        run: |
+          kb=$(aws bedrock-agent list-knowledge-bases --output json |
+            jq -r --arg name "$KNOWLEDGE_BASE_NAME" '.knowledgeBaseSummaries[] | select(.name == $name) | .knowledgeBaseId')
+          if [ -z "$kb" ]; then
+            echo "::error::Knowledge base $KNOWLEDGE_BASE_NAME not found, is dev deployed?"
+            exit 1
+          fi
+
+          aws s3 cp "$DATASET" "$S3_FOLDER/input/dataset.jsonl"
+
+          methods=("$METHOD")
+          if [ "$METHOD" = both ]; then methods=(default reranker); fi
+          timestamp=$(date -u +%Y%m%d-%H%M%S)
+
+          for method in "${methods[@]}"; do
+            case "$method" in
+              default) search='{"numberOfResults": 3}' ;;
+              reranker)
+                search='{
+                  "numberOfResults": 10,
+                  "rerankingConfiguration": {
+                    "type": "BEDROCK_RERANKING_MODEL",
+                    "bedrockRerankingConfiguration": {
+                      "modelConfiguration": {
+                        "modelArn": "arn:aws:bedrock:'"$AWS_REGION"'::foundation-model/amazon.rerank-v1:0"
+                      },
+                      "numberOfRerankedResults": 3
+                    }
+                  }
+                }'
+                ;;
+            esac
+
+            name="$timestamp-retrieval-s3-vector-$method"
+            cat > "$RUNNER_TEMP/$method.json" <<EOF
+          {
+            "jobName": "$name",
+            "roleArn": "$ROLE",
+            "applicationType": "RagEvaluation",
+            "evaluationConfig": {
+              "automated": {
+                "datasetMetricConfigs": [{
+                  "taskType": "General",
+                  "dataset": {
+                    "name": "retrieval",
+                    "datasetLocation": { "s3Uri": "$S3_FOLDER/input/dataset.jsonl" }
+                  },
+                  "metricNames": ["Builtin.ContextRelevance", "Builtin.ContextCoverage"]
+                }],
+                "evaluatorModelConfig": {
+                  "bedrockEvaluatorModels": [{ "modelIdentifier": "$EVALUATOR_MODEL" }]
+                }
+              }
+            },
+            "inferenceConfig": {
+              "ragConfigs": [{
+                "knowledgeBaseConfig": {
+                  "retrieveConfig": {
+                    "knowledgeBaseId": "$kb",
+                    "knowledgeBaseRetrievalConfiguration": { "vectorSearchConfiguration": $search }
+                  }
+                }
+              }]
+            },
+            "outputDataConfig": { "s3Uri": "$S3_FOLDER/output/" }
+          }
+          EOF
+            arn=$(aws bedrock create-evaluation-job --cli-input-json "file://$RUNNER_TEMP/$method.json" \
+              --query jobArn --output text)
+            echo "$method $name $arn" | tee -a "$RUNNER_TEMP/jobs.txt"
+          done
+
+      # A job takes about 11 minutes.
+      - name: wait and download results
+        run: |
+          failed=0
+          while read -r method name arn; do
+            for _ in {1..80}; do
+              job=$(aws bedrock get-evaluation-job --job-identifier "$arn" --output json)
+              status=$(jq -r .status <<< "$job")
+              case "$status" in Completed | Failed | Stopped) break ;; esac
+              sleep 30
+            done
+            echo "$name: $status"
+            if [ "$status" = Completed ]; then
+              aws s3 cp "$S3_FOLDER/output/$name/" "results/$method/" --recursive --only-show-errors
+            else
+              echo "::error title=$method::$status $(jq -c '.failureMessages // []' <<< "$job")"
+              failed=1
+            fi
+          done < "$RUNNER_TEMP/jobs.txt"
+          exit "$failed"
+
+      - name: compare scores
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: |
+          shopt -s globstar nullglob
+          mkdir -p results
+          total=$(jq -s length "$DATASET")
+          incomplete=0
+          {
+            echo "## Retrieval evaluation"
+            echo
+            echo "Judge: \`$EVALUATOR_MODEL\`"
+            echo
+            echo "| Method | Context relevance | Context coverage | Questions scored |"
+            echo "| --- | --- | --- | --- |"
+          } > results/summary.md
+          for dir in results/*/; do
+            method=$(basename "$dir")
+            files=("$dir"**/*_output.jsonl)
+            read -r relevance coverage scored < <(cat /dev/null "${files[@]}" | jq -rs '
+              def scores($metric): [.[].conversationTurns[].results[]? | select(.metricName == $metric) | .result | numbers];
+              def mean: if length > 0 then add / length * 100 | round / 100 else "-" end;
+              scores("Builtin.ContextRelevance") as $relevance
+              | scores("Builtin.ContextCoverage") as $coverage
+              | "\($relevance | mean) \($coverage | mean) \([$relevance, $coverage | length] | min)"')
+            echo "| $method | $relevance | $coverage | $scored / $total |" >> results/summary.md
+            if [ "$scored" != "$total" ]; then
+              echo "::error title=$method::Only $scored of $total questions were scored"
+              incomplete=1
+            fi
+          done
+          tee -a "$GITHUB_STEP_SUMMARY" < results/summary.md
+          exit "$incomplete"
+
+      - name: save results
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-retrieval-${{ github.run_attempt }}
+          path: |
+            results/summary.md
+            results/**/*_output.jsonl
+          if-no-files-found: warn
+          retention-days: 90

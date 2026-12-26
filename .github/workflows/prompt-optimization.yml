@@ -1,0 +1,130 @@
+# Creates one optimized system prompt per model with Bedrock Advanced Prompt Optimization. Manual only.
+# The prompts are candidates: nothing is committed or deployed.
+#
+# Synthetic data only: the judge runs outside Canada, and artifacts of this repo are public.
+name: prompt-optimization
+
+on:
+  # checkov:skip=CKV_GHA_7:The input only chooses what to optimize; it does not change what is built.
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model to optimize the prompt for
+        required: true
+        type: choice
+        default: all
+        options: [all, claude-haiku-5-5, nova-lite]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prompt-optimization
+  cancel-in-progress: false
+
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55 # the AWS session lasts 1 hour
+    environment: eval # master only
+    permissions:
+      contents: read
+      id-token: write # AWS OIDC
+    defaults:
+      run:
+        shell: bash
+    env:
+      S3_FOLDER: s3://${{ vars.PROJECT_BUCKET }}/prompt-optimization
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_EVAL_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: start optimization job
+        id: start
+        env:
+          MODEL: ${{ inputs.model }}
+        run: |
+          aws s3 cp prompt-optimization/input/template.jsonl "$S3_FOLDER/input/template.jsonl"
+
+          jq -n --arg model "$MODEL" --arg folder "$S3_FOLDER" --arg name "$(date -u +%Y%m%d-%H%M%S)-$MODEL" '
+            {
+              "claude-haiku-5-5": "ca.anthropic.claude-haiku-5-5",
+              "nova-lite": "ca.amazon.nova-lite-v1:0"
+            } as $models
+            | {
+                jobName: $name,
+                inputConfig: { s3Uri: "\($folder)/input/template.jsonl" },
+                outputConfig: { s3Uri: "\($folder)/output/" },
+                modelConfigurations: [
+                  (if $model == "all" then $models[] else $models[$model] end)
+                  | { modelId: ., inferenceConfig: { maxTokens: 2048 } }
+                ]
+              }' > "$RUNNER_TEMP/job.json"
+
+          arn=$(aws bedrock create-advanced-prompt-optimization-job \
+            --cli-input-json "file://$RUNNER_TEMP/job.json" --query jobArn --output text)
+          echo "arn=$arn" | tee -a "$GITHUB_OUTPUT"
+
+      # A job takes about 20 to 25 minutes.
+      - name: wait and download results
+        env:
+          ARN: ${{ steps.start.outputs.arn }}
+        run: |
+          for _ in {1..90}; do
+            job=$(aws bedrock get-advanced-prompt-optimization-job --job-identifier "$ARN" --output json)
+            status=$(jq -r .jobStatus <<< "$job")
+            case "$status" in Completed | Failed | Stopped) break ;; esac
+            sleep 30
+          done
+          echo "status: $status"
+          if [ "$status" != Completed ]; then
+            echo "::error::$status $(jq -r '.failureMessage // ""' <<< "$job")"
+            exit 1
+          fi
+          aws s3 cp "$S3_FOLDER/output/${ARN##*/}/advanced_prompt_optimization_results.jsonl" results/results.jsonl
+
+      - name: compare prompts
+        run: |
+          mkdir -p results/prompts
+          {
+            echo "## Prompt optimization"
+            echo
+            echo "Scores are from 0 to 1, on the questions used for the optimization."
+            echo
+            echo "| Model | Prompt | Average score | Input tokens | Output tokens | Latency |"
+            echo "| --- | --- | --- | --- | --- | --- |"
+            jq -r '
+              def row($model; $prompt):
+                "| \($model) | \($prompt) | \(.averageScore * 100 | round / 100) | \(.averageInputTokens) | \(.averageOutputTokens) | \(.averageLatencyInSec * 10 | round / 10) s |";
+              .promptOptimizationResults[] | select(.status == "SUCCESS") | .modelId as $model
+              | (.originalPromptMetrics | row($model; "current")), (.optimizedPromptMetrics | row($model; "optimized"))
+            ' results/results.jsonl
+          } | tee results/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+          for id in $(jq -r '.promptOptimizationResults[] | select(.status == "SUCCESS") | .modelId' results/results.jsonl); do
+            case "$id" in
+              *claude-haiku-5-5*) name=claude-haiku-5-5 ;;
+              *nova-lite*) name=nova-lite ;;
+              *) name=${id//[^a-zA-Z0-9.-]/-} ;;
+            esac
+            jq -r --arg id "$id" '.promptOptimizationResults[] | select(.modelId == $id)
+              | .optimizedPromptTemplate.system | map(.text) | join("\n\n")' results/results.jsonl > "results/prompts/$name.txt"
+          done
+
+          failed=$(jq -r '[.promptOptimizationResults[] | select(.status != "SUCCESS") | "\(.modelId): \(.status)"] | join(", ")' results/results.jsonl)
+          if [ -n "$failed" ]; then
+            echo "::error::$failed"
+            exit 1
+          fi
+
+      - name: save results
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prompt-optimization-${{ github.run_attempt }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 90
