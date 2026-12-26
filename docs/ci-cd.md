@@ -306,8 +306,8 @@ EOF
 ### Commit
 
 ```sh
-git switch ai-assistant
-git pull --ff-only --autostash
+git fetch origin
+git switch origin/master
 
 # pre-commit
 pre-commit run --all-files --show-diff-on-failure
@@ -316,7 +316,7 @@ pre-commit run --all-files --show-diff-on-failure
 git add .
 git commit -m "debug cicd workflow"
 
-git push
+git push -u origin
 ```
 
 ---
@@ -330,8 +330,8 @@ git push
 gh pr create   \
    --base master  \
    --head ai-assistant  \
-   --title "debug model eval workflow" \
-   --body "debug model eval workflow"
+   --title "debug document" \
+   --body "debug document"
 
 # check the CI status
 gh pr checks --watch
