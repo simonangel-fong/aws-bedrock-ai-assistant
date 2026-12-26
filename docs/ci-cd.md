@@ -306,6 +306,9 @@ EOF
 ### Commit
 
 ```sh
+git switch ai-assistant
+git pull --ff-only --autostash
+
 # pre-commit
 pre-commit run --all-files --show-diff-on-failure
 
