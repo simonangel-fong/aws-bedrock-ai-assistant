@@ -3,6 +3,7 @@
 locals {
   embedding_model_arn  = "arn:aws:bedrock:${local.region}::foundation-model/amazon.titan-embed-text-v2:0"
   embedding_dimensions = 1024
+  # reranker_model_arn   = "arn:aws:bedrock:${local.region}::foundation-model/amazon.rerank-v1:0"
 }
 
 # ##############################
@@ -57,6 +58,18 @@ data "aws_iam_policy_document" "kb" {
     actions   = ["bedrock:InvokeModel"]
     resources = [local.embedding_model_arn]
   }
+
+  # statement {
+  #   sid       = "Rerank"
+  #   actions   = ["bedrock:Rerank"]
+  #   resources = ["*"]
+  # }
+
+  # statement {
+  #   sid       = "UseReranker"
+  #   actions   = ["bedrock:InvokeModel"]
+  #   resources = [local.reranker_model_arn]
+  # }
 
   statement {
     sid       = "ListRunbooks"

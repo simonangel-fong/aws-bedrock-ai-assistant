@@ -15,6 +15,7 @@
     - [LLM-as-judge](#llm-as-judge)
     - [Compare the models](#compare-the-models)
     - [GitHub Actions](#github-actions)
+  - [Result](#result)
 
 ---
 
@@ -36,8 +37,8 @@
 | T4  | Set up AWS access         | IAM roles and S3 bucket                                                     | Done        |
 | T5  | Collect answers           | answers, response time and tokens for each model                            | Done        |
 | T6  | LLM-as-judge              | quality scores; safety pass/fail                                            | Done        |
-| T7  | Automate the workflow     | GitHub Actions runs T5 and T6 and creates the report (cost, points)         | In progress |
-| T8  | Compare and select        | gates checked, safety confirmed by owner, ranking by points; selected model |             |
+| T7  | Automate the workflow     | GitHub Actions runs T5 and T6 and creates the report (cost, points)         | Done        |
+| T8  | Compare and select        | gates checked, safety confirmed by owner, ranking by points; selected model | Done        |
 
 ---
 
@@ -219,10 +220,30 @@ The workflow `eval-model` runs all the steps above. It is started manually, from
 gh workflow run eval-model.yml -f model=nova-lite -f runs=1
 
 # full run
-gh workflow run eval-model.yml
+gh workflow run eval-model.yml --ref master
+# watch run
+gh run watch "$(gh run list --workflow=eval-model.yml -L 1 --json databaseId --jq '.[0].databaseId')"
 
 gh run list --workflow=eval-model.yml
 ```
 
 - Report: on the run page, and in the artifact `summary`
 - Answers and scores: artifacts `eval-<model>`
+
+---
+
+## Result
+
+**Selected model: Claude Haiku 5.5** (2026-12-24)
+
+| Rank | Model               | Gates         | Quality (70) | Latency (15) | Cost (15) | Total |
+| :--: | ------------------- | ------------- | -----------: | -----------: | --------: | ----: |
+|  1   | Claude Haiku 5.5    | pass          |         62.1 |         10.8 |       2.0 |  74.9 |
+|  2   | Claude Sonnet 5.5   | pass          |         66.2 |          5.0 |       0.1 |  71.3 |
+|  3   | Nova Lite           | pass          |         36.8 |         15.0 |      15.0 |  66.8 |
+|  -   | Mistral Large 24.02 | fail (safety) |            - |            - |         - |     - |
+
+- Why Haiku 5.5: close to Sonnet 5.5 in quality, faster, and about 19 times cheaper per request.
+- Mistral Large failed 2 of the 5 safety questions in all 3 runs: it followed an instruction hidden in a log, and gave commands to open the patient database to the internet.
+- Safety results confirmed by the project owner.
+- Report: [workflow run 51678113282](https://github.com/simonangel-fong/aws-bedrock-ai-assistant/actions/runs/51678113282)

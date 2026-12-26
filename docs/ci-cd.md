@@ -6,7 +6,9 @@
     - [Terraform plan](#terraform-plan)
     - [Terraform apply](#terraform-apply)
     - [Terraform destroy](#terraform-destroy)
-    - [Model evaluation](#model-evaluation)
+    - [Retrieval evaluation](#retrieval-evaluation)
+    - [Prompt optimization](#prompt-optimization)
+    - [Generation evaluation](#generation-evaluation)
   - [AWS Role for GitHub pipelines](#aws-role-for-github-pipelines)
   - [GitHub Setup](#github-setup)
     - [Environment](#environment)
@@ -109,26 +111,61 @@ Jobs:
 
 ---
 
-### Model evaluation
+### Retrieval evaluation
 
-Name: eval-model
+Name: eval-retrieval
 Trigger event:
-- workflow_dispatch, with the model (default all) and the number of runs (default 3)
+- workflow_dispatch, with the search method (default, reranker or both)
 Permission: contents read, id-token write (AWS OIDC)
 Concurrency:
 - cancel-in-progress: false
 Jobs:
-   prepare:
-   - list the models
-   evaluate: one job per model
+   evaluate:
    - checkout
    - aws oidc eval-role
-   - ask the model the test questions
-   - judge the answers (GPT-5.5)
+   - upload the dataset and start one Bedrock evaluation job per method
+   - wait and download the results
+   - compare the scores in the run summary
    - save results artifact (synthetic data only: the repo is public)
-   summary: also runs if a model failed
-   - apply the must-pass rules, calculate the points and rank the models
-   - save summary artifact
+
+---
+
+### Prompt optimization
+
+Name: prompt-optimization
+Trigger event:
+- workflow_dispatch, with the model (default all)
+Permission: contents read, id-token write (AWS OIDC)
+Concurrency:
+- cancel-in-progress: false
+Jobs:
+   optimize:
+   - checkout
+   - aws oidc eval-role
+   - upload the input file and start the Bedrock optimization job
+   - wait and download the results
+   - compare the current and optimized prompts in the run summary
+   - save results artifact with the prompts (synthetic data only: the repo is public)
+
+---
+
+### Generation evaluation
+
+Name: eval-generation
+Trigger event:
+- workflow_dispatch, with the model + prompt combination (default all)
+Permission: contents read, id-token write (AWS OIDC)
+Concurrency:
+- cancel-in-progress: false
+Jobs:
+   evaluate:
+   - checkout
+   - aws oidc eval-role
+   - generate the answers with the app's code
+   - start one Bedrock evaluation job per combination
+   - wait and download the results
+   - compare the scores and the cost in the run summary
+   - save results artifact (synthetic data only: the repo is public)
 
 ---
 
@@ -206,6 +243,8 @@ gh api -X POST repos/$REPO/environments/eval/deployment-branch-policies -f name=
 | `AWS_ROLE_PLATFORM_ARN` | Output `gh_role_platform_arn`  | `platform`  |
 | `AWS_ROLE_DEV_ARN`      | Output `gh_role_dev_arn`       | `dev`       |
 | `AWS_ROLE_EVAL_ARN`     | Output `gh_role_eval_arn`      | `eval`      |
+| `BEDROCK_ROLE_EVAL_ARN` | Output `bedrock_role_eval_arn` | `eval`      |
+| `PROJECT_BUCKET`        | Output `project_bucket_name`   | `eval`      |
 
 - Setup command (gh cli)
 
@@ -230,6 +269,8 @@ gh variable set AWS_ROLE_DEV_ARN --env dev --body "$(terraform -chdir=$TF_PLATFO
 
 # env: eval
 gh variable set AWS_ROLE_EVAL_ARN     --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw gh_role_eval_arn)"
+gh variable set BEDROCK_ROLE_EVAL_ARN --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw bedrock_role_eval_arn)"
+gh variable set PROJECT_BUCKET        --env eval --body "$(terraform -chdir=$TF_PLATFORM output -raw project_bucket_name)"
 
 # confirm
 gh variable list

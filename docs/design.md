@@ -101,7 +101,7 @@ Nothing runs when nobody asks, so an idle month costs little more than the key.
 
 | Choice                               | Why                                                          | Given up                                             |
 | ------------------------------------ | ------------------------------------------------------------ | ---------------------------------------------------- |
-| Claude Haiku 5.5                     | can run in Canada only, low price                            | not yet proven best: the model comparison is unfinished |
+| Claude Haiku 5.5                     | ranked first of 4 models that can run in Canada only ([comparison](phase-8.md#result)) | slightly more complete answers from Claude Sonnet 5.5 |
 | S3 Vectors for the search            | pay per use, no hourly cost                                  | advanced search features of a search engine          |
 | Own backend instead of a ready-made agent | full control of checks, citations and logs              | more code to maintain                                |
 | Whole runbook as one search result   | steps and warnings stay together                             | runbooks must stay short                             |
@@ -113,7 +113,6 @@ Nothing runs when nobody asks, so an idle month costs little more than the key.
 ## Known limits
 
 - One environment, `dev`, with synthetic runbooks. No production environment.
-- The comparison of 4 models was started, not finished.
 - Access for the audit team is designed ([IAM design](phase-6.md#production-design-iam)), not built. The admin runs the queries today.
 - The check after a deploy asks the backend directly. Sign-in followed by a chat is tested by hand.
 - A failed deploy is not rolled back automatically.

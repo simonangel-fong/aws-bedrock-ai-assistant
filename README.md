@@ -33,3 +33,11 @@ An AI assistant that helps engineers fix system outages faster. It answers quest
 **For engineers:** [design](docs/design.md) · [CI/CD](docs/ci-cd.md) · [Terraform](docs/terraform.md) · [project plan](docs/plan.md) · [next version](docs/v2-agentcore.md)
 
 _Personal project. The company and its guides are made up._
+
+
+Development
+
+- RAG
+- [Evaluation: Retrieval](./docs/dev/retrieval.md)
+- [Prompt optimization](./docs/dev/prompt_optimize.md)
+- [Evaluation Generation](./docs/dev/generation.md)
