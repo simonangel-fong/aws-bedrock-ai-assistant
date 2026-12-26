@@ -1,14 +1,18 @@
 # cognito.tf
 
+# ##############################
+# Cognito: user pool
+# ##############################
+# user pool
 resource "aws_cognito_user_pool" "main" {
-  name                = local.name_prefix
-  user_pool_tier      = "ESSENTIALS"
-  mfa_configuration   = "ON"
+  name           = local.name_prefix
+  user_pool_tier = "ESSENTIALS"
+  # mfa_configuration   = "ON"
   deletion_protection = "INACTIVE"
 
-  software_token_mfa_configuration {
-    enabled = true
-  }
+  # software_token_mfa_configuration {
+  #   enabled = true
+  # }
 
   username_configuration {
     case_sensitive = false
@@ -35,6 +39,7 @@ resource "aws_cognito_user_pool" "main" {
   }
 }
 
+# user group
 resource "aws_cognito_user_group" "devops" {
   name         = "devops"
   description  = "Can use the DevOps assistant."

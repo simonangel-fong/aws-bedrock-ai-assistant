@@ -1,53 +1,6 @@
 # web.tf
 
-locals {
-  web_dir   = "${path.root}/../../../web"
-  web_url   = "https://${aws_cloudfront_distribution.web.domain_name}/"
-  login_url = "https://${aws_cognito_user_pool_domain.main.domain}.auth.${local.region}.amazoncognito.com"
-
-  web_content_types = {
-    css  = "text/css"
-    html = "text/html; charset=utf-8"
-    js   = "text/javascript"
-    svg  = "image/svg+xml"
-  }
-}
-
-# ##############################
-# Files
-# ##############################
-resource "aws_s3_object" "web" {
-  # checkov:skip=CKV_AWS_186:SSE-S3 is enough, public UI files
-  for_each = fileset(local.web_dir, "*.{css,html,js,svg}")
-
-  bucket        = aws_s3_bucket.app.id
-  key           = "web/${each.value}"
-  source        = "${local.web_dir}/${each.value}"
-  source_hash   = filemd5("${local.web_dir}/${each.value}")
-  content_type  = local.web_content_types[element(split(".", each.value), -1)]
-  cache_control = "no-cache"
-
-  depends_on = [
-    aws_s3_bucket_versioning.app,
-    aws_s3_bucket_server_side_encryption_configuration.app,
-  ]
-}
-
-resource "aws_s3_object" "web_config" {
-  # checkov:skip=CKV_AWS_186:SSE-S3 is enough, public UI files
-  bucket        = aws_s3_bucket.app.id
-  key           = "web/config.js"
-  content_type  = local.web_content_types["js"]
-  cache_control = "no-cache"
-  content = "export const config = ${jsonencode({
-    loginUrl = local.login_url
-    clientId = aws_cognito_user_pool_client.web.id
-  })};\n"
-}
-
-# ##############################
-# CloudFront
-# ##############################
+# cloudfron policies
 data "aws_cloudfront_cache_policy" "web" {
   name = "Managed-CachingOptimized"
 }
@@ -78,7 +31,7 @@ resource "aws_cloudfront_response_headers_policy" "web" {
         "script-src 'self'",
         "style-src 'self'",
         "img-src 'self'",
-        "connect-src 'self' ${local.login_url}",
+        "connect-src 'self' ${local.web_login_url}",
         "base-uri 'none'",
         "form-action 'none'",
         "frame-ancestors 'none'",
@@ -108,6 +61,9 @@ resource "aws_cloudfront_response_headers_policy" "web" {
   }
 }
 
+# ##############################
+# CloudFront
+# ##############################
 resource "aws_cloudfront_distribution" "web" {
   # checkov:skip=CKV_AWS_68:WAF not needed for dev, the API requires sign-in
   # checkov:skip=CKV_AWS_86:UI is static files, API calls are in the API access log
@@ -122,6 +78,7 @@ resource "aws_cloudfront_distribution" "web" {
   price_class         = "PriceClass_100"
   http_version        = "http2and3"
 
+  # origin: web
   origin {
     origin_id                = "web"
     domain_name              = aws_s3_bucket.app.bucket_regional_domain_name
@@ -129,6 +86,7 @@ resource "aws_cloudfront_distribution" "web" {
     origin_access_control_id = aws_cloudfront_origin_access_control.web.id
   }
 
+  # origin: api
   origin {
     origin_id   = "api"
     domain_name = "${aws_api_gateway_rest_api.main.id}.execute-api.${local.region}.amazonaws.com"
@@ -142,6 +100,7 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
+  # cache
   default_cache_behavior {
     target_origin_id           = "web"
     viewer_protocol_policy     = "redirect-to-https"

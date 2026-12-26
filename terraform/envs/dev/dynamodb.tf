@@ -1,5 +1,8 @@
 # dynamodb.tf
 
+# ##############################
+# DynamoDB
+# ##############################
 resource "aws_dynamodb_table" "chat" {
   # checkov:skip=CKV_AWS_28:Point-in-time recovery not needed, dev holds test chats only
   # checkov:skip=CKV_AWS_119:AWS-owned key is enough, dev holds test chats only

@@ -20,7 +20,7 @@ output "chat_table_name" {
 
 output "chat_function_name" {
   description = "Chat Lambda"
-  value       = aws_lambda_function.chat.function_name
+  value       = aws_lambda_function.lambda_chat.function_name
 }
 
 output "user_pool_id" {
@@ -33,9 +33,9 @@ output "web_client_id" {
   value       = aws_cognito_user_pool_client.web.id
 }
 
-output "login_url" {
+output "web_login_url" {
   description = "Base URL of the Cognito login pages"
-  value       = local.login_url
+  value       = local.web_login_url
 }
 
 output "api_url" {

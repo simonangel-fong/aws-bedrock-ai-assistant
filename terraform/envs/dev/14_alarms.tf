@@ -4,8 +4,8 @@ locals {
   alert_topic_arn = "arn:aws:sns:${local.region}:${local.account_id}:${local.project_name}-alerts"
 
   dimensions_api   = { ApiName = aws_api_gateway_rest_api.main.name, Stage = aws_api_gateway_stage.main.stage_name }
-  dimensions_chat  = { FunctionName = aws_lambda_function.chat.function_name }
-  dimensions_model = { ModelId = local.chat_model_id }
+  dimensions_chat  = { FunctionName = aws_lambda_function.lambda_chat.function_name }
+  dimensions_model = { ModelId = local.bedrock_model_id_chat }
 
   daily_model_cost_limit = 1 # USD
 }
