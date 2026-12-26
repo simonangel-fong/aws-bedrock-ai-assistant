@@ -10,8 +10,9 @@ locals {
   eval_role_arn   = { for key, name in local.eval_role_name : key => "arn:aws:iam::${local.account_id}:role/${name}" }
   eval_policy_arn = { for key, name in local.eval_role_name : key => "arn:aws:iam::${local.account_id}:policy/${name}" }
 
-  eval_job_arn = "arn:aws:bedrock:${local.region}:${local.account_id}:evaluation-job/*"
-  eval_kb_arn  = "arn:aws:bedrock:${local.region}:${local.account_id}:knowledge-base/*"
+  eval_job_arn   = "arn:aws:bedrock:${local.region}:${local.account_id}:evaluation-job/*"
+  prompt_job_arn = "arn:aws:bedrock:${local.region}:${local.account_id}:advanced-prompt-optimization-job/*"
+  eval_kb_arn    = "arn:aws:bedrock:${local.region}:${local.account_id}:knowledge-base/*"
 
   eval_model_arns = [
     "arn:aws:bedrock:*::foundation-model/*",
@@ -92,9 +93,15 @@ data "aws_iam_policy_document" "gh_eval" {
   }
 
   statement {
-    sid       = "OptimizePrompts"
-    actions   = ["bedrock:CreateAdvancedPromptOptimizationJob", "bedrock:GetAdvancedPromptOptimizationJob"]
-    resources = ["arn:aws:bedrock:${local.region}:${local.account_id}:advanced-prompt-optimization-job/*"]
+    sid       = "CreatePromptJobs"
+    actions   = ["bedrock:CreateAdvancedPromptOptimizationJob"]
+    resources = concat([local.prompt_job_arn], local.eval_model_arns)
+  }
+
+  statement {
+    sid       = "ReadPromptJobs"
+    actions   = ["bedrock:GetAdvancedPromptOptimizationJob"]
+    resources = [local.prompt_job_arn]
   }
 
   statement {
