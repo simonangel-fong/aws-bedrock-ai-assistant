@@ -7,3 +7,18 @@ variable "allowed_account_ids" {
     error_message = "allowed_account_ids must contain at least one 12-digit AWS account ID."
   }
 }
+
+# ##############################
+# DNS
+# ##############################
+# domain name
+variable "cloudflare_api_token" {
+  description = "Cloudflare token with DNS edit rights on the zone."
+  type        = string
+  sensitive   = true
+}
+
+variable "cloudflare_zone_id" {
+  description = "Cloudflare zone id for the domain's root zone."
+  type        = string
+}

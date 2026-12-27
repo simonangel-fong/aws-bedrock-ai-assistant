@@ -279,7 +279,18 @@ gh variable list --env dev
 gh variable list --env platform
 ```
 
-- No GitHub secrets: AWS access uses OIDC
+- GitHub secrets: only the Cloudflare token, AWS access uses OIDC
+
+| Secret                 | Token permissions on `arguswatcher.net` | Scope                     |
+| ---------------------- | --------------------------------------- | ------------------------- |
+| `CLOUDFLARE_API_TOKEN` | DNS read                                | repository, for PR plans  |
+| `CLOUDFLARE_API_TOKEN` | DNS edit                                | `dev`, for apply, destroy |
+
+```sh
+gh variable set CLOUDFLARE_ZONE_ID            # zone ID, not a secret
+gh secret set CLOUDFLARE_API_TOKEN            # read-only token
+gh secret set CLOUDFLARE_API_TOKEN --env dev  # edit token
+```
 
 ---
 

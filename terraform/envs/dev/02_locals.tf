@@ -47,10 +47,15 @@ locals {
   api_gtw_name = "${local.name_prefix}-api"
 
   # ##############################
+  # Cloudflare
+  # ##############################
+  web_domain = "assistant.arguswatcher.net"
+
+  # ##############################
   # Web files
   # ##############################
   web_dir       = "${path.root}/../../../web"
-  web_url       = "https://${aws_cloudfront_distribution.web.domain_name}/"
+  web_url       = "https://${local.web_domain}/"
   web_login_url = "https://${aws_cognito_user_pool_domain.main.domain}.auth.${local.region}.amazoncognito.com"
   web_content_types = {
     css  = "text/css"

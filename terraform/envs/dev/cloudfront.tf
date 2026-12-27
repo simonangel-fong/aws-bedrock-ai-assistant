@@ -67,12 +67,11 @@ resource "aws_cloudfront_response_headers_policy" "web" {
 resource "aws_cloudfront_distribution" "web" {
   # checkov:skip=CKV_AWS_68:WAF not needed for dev, the API requires sign-in
   # checkov:skip=CKV_AWS_86:UI is static files, API calls are in the API access log
-  # checkov:skip=CKV_AWS_174:The default CloudFront certificate sets the minimum TLS version
   # checkov:skip=CKV_AWS_310:One region, no failover origin
   # checkov:skip=CKV_AWS_374:No country restriction, access is controlled by sign-in
-  # checkov:skip=CKV2_AWS_42:No custom domain
   # checkov:skip=CKV2_AWS_47:WAF not needed for dev
   enabled             = true
+  aliases             = [local.web_domain]
   comment             = "${local.name_prefix} UI and API"
   default_root_object = "index.html"
   price_class         = "PriceClass_100"
@@ -129,6 +128,8 @@ resource "aws_cloudfront_distribution" "web" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
+    acm_certificate_arn      = aws_acm_certificate_validation.web.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 }

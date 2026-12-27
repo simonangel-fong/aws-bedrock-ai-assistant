@@ -68,6 +68,7 @@ def services():
 
 
 def lambda_handler(event, context):
+    """Lambda entrypoint."""
     started = time.monotonic()
     request = event.get("requestContext") or {}
     log = {

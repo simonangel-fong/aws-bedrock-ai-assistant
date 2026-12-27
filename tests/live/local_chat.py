@@ -4,18 +4,23 @@
 # ///
 """Ask the assistant from the command line, for local testing.
 
-KNOWLEDGE_BASE_ID=... uv run app/chat/ask.py "The portal returns 502 after a deploy"
+KNOWLEDGE_BASE_ID=... uv run tests/live/local_chat.py "The portal returns 502 after a deploy"
 
 With --session, the chat is saved, and follow-up questions work (needs CHAT_TABLE):
 
-KNOWLEDGE_BASE_ID=... CHAT_TABLE=... uv run app/chat/ask.py --session demo "What next?"
+KNOWLEDGE_BASE_ID=... CHAT_TABLE=... uv run tests/live/local_chat.py --session demo "What next?"
 """
 
 import argparse
 import json
 import os
+import sys
+from pathlib import Path
 
 import boto3
+
+sys.path.insert(0, str(Path(__file__).parents[2] / "app" / "chat"))
+
 from assistant import Assistant, Settings
 from history import History
 

@@ -37,7 +37,18 @@ _Personal project. The company and its guides are made up._
 
 Development
 
-- RAG
-- [Evaluation: Retrieval](./docs/dev/retrieval.md)
-- [Prompt optimization](./docs/dev/prompt_optimize.md)
-- [Evaluation Generation](./docs/dev/generation.md)
+- Model, Prompt, RAG
+  - [Retrieval Evaluation](./docs/dev/retrieval.md)
+  - [Prompt optimization](./docs/dev/prompt_optimize.md)
+  - [Generation Evaluation](./docs/dev/generation.md)
+  - [Bedrock Knowledge Bases](./docs/dev/kb.md)
+  - [Guardrail](./docs/dev/guardrail.md)
+- Application
+  - [Backend - Lambda & DynamoDB](./docs/dev/backend.md)
+  - [Frontend - API Gateway, Cognito, Cloudfront, Cloudflare](./docs/dev/frontend.md)
+- Monitoring
+  - [Log & Trace](./docs/dev/logging.md)
+  - [Metric & Dashboard](./docs/dev/metric.md)
+  - [Cost](./docs/dev/cost.md)
+  - [Alert](./docs/dev/alert.md)
+  - [Audit](./docs/dev/audit.md)

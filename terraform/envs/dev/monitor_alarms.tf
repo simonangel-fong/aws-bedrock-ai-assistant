@@ -13,6 +13,7 @@ locals {
 # ##############################
 # App
 # ##############################
+# server error 5XX
 resource "aws_cloudwatch_metric_alarm" "server_errors" {
   alarm_name          = "${local.name_prefix}-server-errors"
   alarm_description   = "2 or more failed requests (5XX) in 15 minutes."
@@ -28,6 +29,7 @@ resource "aws_cloudwatch_metric_alarm" "server_errors" {
   alarm_actions       = [local.alert_topic_arn]
 }
 
+# p95 latency
 resource "aws_cloudwatch_metric_alarm" "slow_answers" {
   alarm_name          = "${local.name_prefix}-slow-answers"
   alarm_description   = "p95 latency above 15 seconds for 15 minutes. API Gateway gives up at 29 seconds."
@@ -43,6 +45,7 @@ resource "aws_cloudwatch_metric_alarm" "slow_answers" {
   alarm_actions       = [local.alert_topic_arn]
 }
 
+# History errors
 resource "aws_cloudwatch_metric_alarm" "history_not_saved" {
   alarm_name          = "${local.name_prefix}-history-not-saved"
   alarm_description   = "A chat was answered but not saved."

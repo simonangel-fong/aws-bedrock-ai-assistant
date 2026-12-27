@@ -71,11 +71,11 @@ aws bedrock-agent-runtime retrieve --knowledge-base-id "$KNOWLEDGE_BASE_ID" \
 
 ```sh
 # one question, run locally
-uv run app/chat/ask.py "the website is throwing bad gateway since we shipped"
+uv run tests/live/local_chat.py "the website is throwing bad gateway since we shipped"
 
 # follow-up question, with chat history
-uv run app/chat/ask.py --session demo "terraform is locked"
-uv run app/chat/ask.py --session demo "who do I escalate to?"
+uv run tests/live/local_chat.py --session demo "terraform is locked"
+uv run tests/live/local_chat.py --session demo "who do I escalate to?"
 
 # all test questions against dev
 uv run tests/live/check_chat.py --out /tmp/answers.md
