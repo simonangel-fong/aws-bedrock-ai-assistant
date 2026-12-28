@@ -42,9 +42,9 @@ aws bedrock-agent-runtime retrieve  \
     --query 'retrievalResults[].[score, location.s3Location.uri]'   \
     --output text
 
-# 0.8581764400005341      s3://aws-bedrock-ai-assistant-dev-099139718958/runbooks/rb-001-alb-502-after-deploy.md
-# 0.5799939036369324      s3://aws-bedrock-ai-assistant-dev-099139718958/runbooks/rb-008-acm-certificate-renewal.md
-# 0.5762886703014374      s3://aws-bedrock-ai-assistant-dev-099139718958/runbooks/rb-009-rollback-dropped-column.md
-# 0.575138509273529       s3://aws-bedrock-ai-assistant-dev-099139718958/runbooks/rb-005-pod-crashloop-exit-137.md
-# 0.5739408135414124      s3://aws-bedrock-ai-assistant-dev-099139718958/runbooks/rb-006-postgres-too-many-connections.md
+# 0.8581764400005341      s3://aws-bedrock-ai-assistant-dev-<account-id>/runbooks/rb-001-alb-502-after-deploy.md
+# 0.5799939036369324      s3://aws-bedrock-ai-assistant-dev-<account-id>/runbooks/rb-008-acm-certificate-renewal.md
+# 0.5762886703014374      s3://aws-bedrock-ai-assistant-dev-<account-id>/runbooks/rb-009-rollback-dropped-column.md
+# 0.575138509273529       s3://aws-bedrock-ai-assistant-dev-<account-id>/runbooks/rb-005-pod-crashloop-exit-137.md
+# 0.5739408135414124      s3://aws-bedrock-ai-assistant-dev-<account-id>/runbooks/rb-006-postgres-too-many-connections.md
 ```

@@ -23,12 +23,18 @@
 
 ## Lambda Function
 
+![How a question is answered](../images/question-flow.drawio.svg)
+
 - handler.py:
   - lambda_handler(): entrypoint
 - history.py:
   - Chat history in DynamoDB
 - assistant.py:
   - assistant methods
+
+- Answer with cited runbooks
+
+![demo_04](../images/demo_04.png)
 
 ---
 

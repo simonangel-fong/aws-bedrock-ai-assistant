@@ -44,4 +44,6 @@ aws cloudwatch set-alarm-state  \
     --state-reason "Test"
 ```
 
+![sns_email](../images/sns_email.png)
+
 ---

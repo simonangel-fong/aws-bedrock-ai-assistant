@@ -230,3 +230,7 @@ gh run watch "$RUN_ID"
 # download the results
 gh run download "$RUN_ID" --dir evaluation/generation/output/
 ```
+
+- Run summary (a later run than the comparison above; scores vary slightly)
+
+![pipeline_generation_eval](../images/pipeline_generation_eval.png)

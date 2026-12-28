@@ -82,7 +82,7 @@ aws logs filter-log-events  \
     --query 'events[].message'  \
     --output text
 
-# [INFO]  2026-12-27T01:21:30.624Z        8b2c320a-bef4-438e-a5b4-c5450914446a    {"request_id": "d4bdf691-bb5a-4b8e-95cf-7cde5b6c62a6", "source_ip": "99.242.65.224", "user_id": "3cdd9558-2021-70ca-1741-3841f4c2d498", "session_id": "ae967497-a6b9-44fb-98f2-00b0631d1415", "inputTokens": 0, "outputTokens": 0, "citations": [], "runbooks_found": null, "truncated": false, "guardrail": "input_blocked", "status": 200, "duration_ms": 962}
+# [INFO]  2026-12-27T01:21:30.624Z        8b2c320a-bef4-438e-a5b4-c5450914446a    {"request_id": "d4bdf691-bb5a-4b8e-95cf-7cde5b6c62a6", "source_ip": "<ip-address>", "user_id": "3cdd9558-2021-70ca-1741-3841f4c2d498", "session_id": "ae967497-a6b9-44fb-98f2-00b0631d1415", "inputTokens": 0, "outputTokens": 0, "citations": [], "runbooks_found": null, "truncated": false, "guardrail": "input_blocked", "status": 200, "duration_ms": 962}
 
 # confirm whether sensitive data is logged in log bucket
 BUCKET_LOG=$(terraform -chdir=terraform/envs/platform output -raw log_bucket_name)
@@ -121,7 +121,7 @@ aws logs filter-log-events  \
     --query 'events[].message'  \
     --output text
 
-# {"callerIp":"99.242.65.224","error":"-","httpMethod":"POST","integrationError":"-","integrationLatency":"1347","latencyMs":"1390","path":"/api/chat","requestId":"d4bdf691-bb5a-4b8e-95cf-7cde5b6c62a6","requestTime":"27/Dec/2026:01:21:29 +0000","status":"200","userId":"3cdd9558-2021-70ca-1741-3841f4c2d498"}
+# {"callerIp":"<ip-address>","error":"-","httpMethod":"POST","integrationError":"-","integrationLatency":"1347","latencyMs":"1390","path":"/api/chat","requestId":"d4bdf691-bb5a-4b8e-95cf-7cde5b6c62a6","requestTime":"27/Dec/2026:01:21:29 +0000","status":"200","userId":"3cdd9558-2021-70ca-1741-3841f4c2d498"}
 
 # traces: duration per request
 aws xray get-trace-summaries    \
@@ -141,7 +141,7 @@ aws logs describe-log-groups        \
     --query "logGroups[?contains(logGroupName, 'aws-bedrock-ai-assistant-dev')].[logGroupName, kmsKeyId]"   \
     --output text
 
-# /aws/apigateway/aws-bedrock-ai-assistant-dev-api        arn:aws:kms:ca-central-1:099139718958:key/748c0efa-6d45-4c3f-b070-a26979e722d1
-# /aws/lambda/aws-bedrock-ai-assistant-dev-chat   arn:aws:kms:ca-central-1:099139718958:key/748c0efa-6d45-4c3f-b070-a26979e722d1
+# /aws/apigateway/aws-bedrock-ai-assistant-dev-api        arn:aws:kms:ca-central-1:<account-id>:key/748c0efa-6d45-4c3f-b070-a26979e722d1
+# /aws/lambda/aws-bedrock-ai-assistant-dev-chat   arn:aws:kms:ca-central-1:<account-id>:key/748c0efa-6d45-4c3f-b070-a26979e722d1
 
 ```

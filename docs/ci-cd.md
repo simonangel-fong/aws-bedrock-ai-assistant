@@ -1,6 +1,8 @@
-# CI/CD
+# CI/CD Pipelines with GitHub Actions
 
-- [CI/CD](#cicd)
+[Back](../README.md)
+
+- [CI/CD Pipelines with GitHub Actions](#cicd-pipelines-with-github-actions)
   - [Pipelines](#pipelines)
     - [Code quality check](#code-quality-check)
     - [Terraform plan](#terraform-plan)
@@ -60,6 +62,8 @@ Jobs:
    - show the plan in the run summary (public), with a warning if resources are destroyed or replaced
 
 Not a required check yet.
+
+![pipeline_tf_plan](./images/pipeline_tf_plan.png)
 
 ---
 

@@ -37,6 +37,10 @@ done
 
 ```
 
+- Sign-in page
+
+![demo_02](../images/demo_02.png)
+
 ---
 
 ## API Gateway
@@ -97,7 +101,6 @@ curl -s "$API/chat" -H "Authorization: $TOKEN" -H "Content-Type: application/jso
 
 ```
 
-
 ---
 
 ## CloudFront
@@ -130,6 +133,10 @@ curl -s -o /dev/null -w '%{http_code}\n' https://assistant.arguswatcher.net/
 curl -s -o /dev/null -w '%{http_code}\n' https://assistant.arguswatcher.net/api/chat -d '{}'
 # 401
 ```
+
+- Homepage
+
+![demo_01](../images/demo_01.png)
 
 - Test with domain
 
@@ -165,3 +172,7 @@ curl -s -w '\n%{http_code}\n' "${WEB_URL}api/chat"  \
 >       - title
 >   - notice
 >   - truncated
+
+- Ask a question in the UI
+
+![demo_03](../images/demo_03.png)
