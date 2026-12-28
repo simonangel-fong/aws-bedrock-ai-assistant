@@ -1,29 +1,42 @@
-output "app_bucket_name" {
+output "bucket_name_app" {
   description = "App bucket"
   value       = aws_s3_bucket.app.id
 }
 
-output "knowledge_base_id" {
+# ##############################
+# bedrock
+# ##############################
+output "bedrock_knowledge_base_id" {
   description = "Runbook knowledge base"
   value       = aws_bedrockagent_knowledge_base.runbooks.id
 }
 
-output "knowledge_base_data_source_id" {
+output "bedrock_knowledge_base_data_source_id" {
   description = "Runbook data source, used to start an ingestion job"
   value       = aws_bedrockagent_data_source.runbooks.data_source_id
 }
 
-output "chat_table_name" {
+output "bedrock_guardrail_id" {
+  description = "Guardrail used by the chat backend"
+  value       = aws_bedrock_guardrail.main.guardrail_id
+}
+
+output "bedrock_guardrail_version" {
+  description = "Published guardrail version"
+  value       = aws_bedrock_guardrail_version.main.version
+}
+
+output "dynamodb_tb_chat" {
   description = "Chat history table"
   value       = aws_dynamodb_table.chat.name
 }
 
-output "chat_function_name" {
-  description = "Chat Lambda"
-  value       = aws_lambda_function.chat.function_name
+output "lambda_function_name_chat" {
+  description = "Lambda function name - chat"
+  value       = aws_lambda_function.lambda_chat.function_name
 }
 
-output "user_pool_id" {
+output "cognito_user_pool_id" {
   description = "Cognito user pool"
   value       = aws_cognito_user_pool.main.id
 }
@@ -33,14 +46,17 @@ output "web_client_id" {
   value       = aws_cognito_user_pool_client.web.id
 }
 
-output "login_url" {
-  description = "Base URL of the Cognito login pages"
-  value       = local.login_url
-}
-
+# ##############################
+# Web
+# ##############################
 output "api_url" {
   description = "Chat API address"
   value       = aws_api_gateway_stage.main.invoke_url
+}
+
+output "web_login_url" {
+  description = "Base URL of the Cognito login pages"
+  value       = local.web_login_url
 }
 
 output "web_url" {
@@ -48,17 +64,12 @@ output "web_url" {
   value       = local.web_url
 }
 
-output "guardrail_id" {
-  description = "Guardrail used by the chat backend"
-  value       = aws_bedrock_guardrail.main.guardrail_id
+output "web_domain" {
+  description = "Web domain"
+  value       = local.web_domain
 }
 
-output "guardrail_version" {
-  description = "Published guardrail version"
-  value       = aws_bedrock_guardrail_version.main.version
-}
-
-output "metrics_dashboard_url" {
+output "monitor_metrics_dashboard_url" {
   description = "Metrics dashboard for the admin"
   value       = "https://${local.region}.console.aws.amazon.com/cloudwatch/home?region=${local.region}#dashboards/dashboard/${aws_cloudwatch_dashboard.metrics.dashboard_name}"
 }

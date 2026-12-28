@@ -7,8 +7,8 @@ locals {
   chat_model_price = { input = 0.11, output = 0.55 }
 
   dim_api       = ["ApiName", aws_api_gateway_rest_api.main.name, "Stage", aws_api_gateway_stage.main.stage_name]
-  dim_lambda    = ["FunctionName", aws_lambda_function.chat.function_name]
-  dim_model     = ["ModelId", local.chat_model_id]
+  dim_lambda    = ["FunctionName", aws_lambda_function.lambda_chat.function_name]
+  dim_model     = ["ModelId", local.bedrock_model_id_chat]
   dim_guardrail = ["GuardrailArn", aws_bedrock_guardrail.main.guardrail_arn, "GuardrailVersion", aws_bedrock_guardrail_version.main.version]
 
   # ##############################

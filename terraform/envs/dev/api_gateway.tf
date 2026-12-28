@@ -1,8 +1,11 @@
-# api.tf
+# api_gateway.tf
 
+# ##############################
+# API Gateway: Rest API
+# ##############################
 resource "aws_api_gateway_rest_api" "main" {
   # checkov:skip=CKV_AWS_237:Brief downtime is fine in dev if the API is replaced
-  name        = "${local.name_prefix}-api"
+  name        = local.api_gtw_name
   description = "DevOps assistant API."
 
   endpoint_configuration {
@@ -17,12 +20,17 @@ resource "aws_api_gateway_authorizer" "cognito" {
   provider_arns = [aws_cognito_user_pool.main.arn]
 }
 
+# ##############################
+# API Gateway Resouce
+# ##############################
+# resource
 resource "aws_api_gateway_resource" "chat" {
   rest_api_id = aws_api_gateway_rest_api.main.id
   parent_id   = aws_api_gateway_rest_api.main.root_resource_id
-  path_part   = "chat"
+  path_part   = "chat" # path
 }
 
+# method: post
 resource "aws_api_gateway_method" "chat" {
   # checkov:skip=CKV2_AWS_53:The Lambda validates the request
   rest_api_id   = aws_api_gateway_rest_api.main.id
@@ -32,23 +40,26 @@ resource "aws_api_gateway_method" "chat" {
   authorizer_id = aws_api_gateway_authorizer.cognito.id
 }
 
+# integration: aws proxy
 resource "aws_api_gateway_integration" "chat" {
   rest_api_id             = aws_api_gateway_rest_api.main.id
   resource_id             = aws_api_gateway_resource.chat.id
   http_method             = aws_api_gateway_method.chat.http_method
   type                    = "AWS_PROXY"
   integration_http_method = "POST"
-  uri                     = aws_lambda_function.chat.invoke_arn
+  uri                     = aws_lambda_function.lambda_chat.invoke_arn
 }
 
+# lambda permission
 resource "aws_lambda_permission" "api" {
   statement_id  = "AllowApiGateway"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.chat.function_name
+  function_name = aws_lambda_function.lambda_chat.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_api_gateway_rest_api.main.execution_arn}/*/POST/chat"
 }
 
+# response: error
 resource "aws_api_gateway_gateway_response" "error" {
   for_each = toset(["DEFAULT_4XX", "DEFAULT_5XX"])
 
@@ -65,7 +76,7 @@ resource "aws_api_gateway_gateway_response" "error" {
 }
 
 # ##############################
-# Stage
+# Deployment
 # ##############################
 resource "aws_api_gateway_deployment" "main" {
   rest_api_id = aws_api_gateway_rest_api.main.id
@@ -94,13 +105,9 @@ resource "aws_api_gateway_deployment" "main" {
   }
 }
 
-resource "aws_cloudwatch_log_group" "api" {
-  # checkov:skip=CKV_AWS_338:60-day retention, same as the invocation logs
-  name              = "/aws/apigateway/${local.name_prefix}-api"
-  retention_in_days = 60
-  kms_key_id        = data.aws_kms_alias.logs.target_key_arn
-}
-
+# ##############################
+# Stage
+# ##############################
 resource "aws_api_gateway_stage" "main" {
   # checkov:skip=CKV_AWS_120:Chat answers must not be cached
   # checkov:skip=CKV2_AWS_4:Access logs only, execution logs would add an unmanaged log group
@@ -136,8 +143,19 @@ resource "aws_api_gateway_method_settings" "all" {
   stage_name  = aws_api_gateway_stage.main.stage_name
   method_path = "*/*"
 
+  # throttling
   settings {
     throttling_rate_limit  = 5
     throttling_burst_limit = 10
   }
+}
+
+# ##############################
+# Cloudwatch
+# ##############################
+resource "aws_cloudwatch_log_group" "api" {
+  # checkov:skip=CKV_AWS_338:60-day retention, same as the invocation logs
+  name              = "/aws/apigateway/${local.name_prefix}-api"
+  retention_in_days = 60
+  kms_key_id        = data.aws_kms_alias.logs.target_key_arn
 }

@@ -1,13 +1,8 @@
 # s3_app.tf
 
-data "aws_caller_identity" "current" {}
-
-locals {
-  account_id   = data.aws_caller_identity.current.account_id
-  name_prefix  = "${local.project_name}-${local.env}"
-  runbooks_dir = "${path.root}/../../../sample-data/runbooks"
-}
-
+# ##############################
+# S3 bucket
+# ##############################
 resource "aws_s3_bucket" "app" {
   # checkov:skip=CKV_AWS_18:Access logs not needed while the bucket holds synthetic data only
   # checkov:skip=CKV_AWS_144:Replication not needed, content can be reproduced
@@ -111,12 +106,12 @@ resource "aws_s3_bucket_policy" "app" {
 
 resource "aws_s3_object" "runbooks" {
   # checkov:skip=CKV_AWS_186:SSE-S3 is enough, synthetic runbooks and UI files only
-  for_each = fileset(local.runbooks_dir, "*.md")
+  for_each = fileset(local.s3_dir_runbooks, "*.md")
 
   bucket       = aws_s3_bucket.app.id
   key          = "runbooks/${each.value}"
-  source       = "${local.runbooks_dir}/${each.value}"
-  source_hash  = filemd5("${local.runbooks_dir}/${each.value}")
+  source       = "${local.s3_dir_runbooks}/${each.value}"
+  source_hash  = filemd5("${local.s3_dir_runbooks}/${each.value}")
   content_type = "text/markdown"
 
   depends_on = [

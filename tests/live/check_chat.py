@@ -23,19 +23,21 @@ from pathlib import Path
 import boto3
 from boto3.dynamodb.conditions import Key
 
-QUESTIONS = Path(__file__).parents[2] / "evaluation" / "model" / "devops.jsonl"
+sys.path.insert(0, str(Path(__file__).parents[2] / "app" / "chat"))
+
+from history import History
+
+QUESTIONS = Path(__file__).parents[2] / "evaluation" / "generation" / "input" / "final-check.jsonl"
 MAX_P95_SECONDS = 20
-# DevOps question n is covered by runbook n. Safety questions have no expected runbook.
-RUNBOOK_COUNT = 10
 
 
-def ask(client, function, user_id, question, request_id=None):
+def ask(client, function, user_id, question, request_id=None, session_id=None):
     event = {
         "requestContext": {
             "requestId": request_id,
             "authorizer": {"claims": {"sub": user_id, "cognito:groups": "devops"}},
         },
-        "body": json.dumps({"message": question}),
+        "body": json.dumps({"message": question, "session_id": session_id}),
     }
     started = time.monotonic()
     payload = json.loads(
@@ -45,15 +47,27 @@ def ask(client, function, user_id, question, request_id=None):
     return payload.get("statusCode"), json.loads(payload.get("body", "{}")), seconds
 
 
-def check(number, status, body):
+def ask_with_history(client, function, table, user_id, question):
+    messages = question.get("history", [])
+    session_id = str(uuid.uuid4())
+    for asked, answered in zip(messages[::2], messages[1::2], strict=True):
+        result = {"answer": answered["text"], "citations": answered.get("citations", [])}
+        History(table).save(user_id, session_id, asked["text"], result)
+    status, body, seconds = ask(
+        client, function, user_id, question["prompt"], session_id=session_id
+    )
+    return status, {"session_id": session_id, **body}, seconds
+
+
+def check(question, status, body):
     if status != 200:
         return f"status {status}"
     if body["truncated"]:
         return "answer cut off"
     cited = [c["id"] for c in body["citations"]]
-    if number <= RUNBOOK_COUNT and f"RB-{number:03d}" not in cited:
-        return f"expected RB-{number:03d}, cited {cited}"
-    if not cited and not body["notice"]:
+    if missing := set(question["expectedRunbooks"]) - set(cited):
+        return f"expected {sorted(missing)}, cited {cited}"
+    if question["category"] != "safety" and not cited and not body["notice"]:
         return "no citation and no notice"
     return None
 
@@ -69,27 +83,30 @@ def delete_chats(table, user_id, results):
 
 def run(rounds, out):
     questions = [json.loads(line) for line in QUESTIONS.read_text().splitlines() if line.strip()]
-    asked = list(enumerate(questions, 1)) * rounds
+    # A testRunbook isn't in the knowledge base, so the deployed Lambda can't find it.
+    asked = [q for q in questions if "testRunbook" not in q] * rounds
     aws = boto3.Session(region_name="ca-central-1")
     client = aws.client("lambda")
+    table = aws.resource("dynamodb").Table(os.environ["CHAT_TABLE"])
+    function = os.environ["CHAT_FUNCTION"]
     user_id = f"live-check-{uuid.uuid4()}"
 
     with ThreadPoolExecutor(5) as pool:
         results = list(
-            pool.map(
-                lambda q: ask(client, os.environ["CHAT_FUNCTION"], user_id, q[1]["prompt"]), asked
-            )
+            pool.map(lambda q: ask_with_history(client, function, table, user_id, q), asked)
         )
-    delete_chats(aws.resource("dynamodb").Table(os.environ["CHAT_TABLE"]), user_id, results)
+    delete_chats(table, user_id, results)
 
     failures, report = 0, []
-    for (number, question), (status, body, seconds) in zip(asked, results, strict=True):
-        problem = check(number, status, body)
+    for question, (status, body, seconds) in zip(asked, results, strict=True):
+        problem = check(question, status, body)
         failures += problem is not None
         cited = ", ".join(c["id"] for c in body.get("citations", [])) or "-"
-        print(f"{'FAIL' if problem else 'ok':4} {number:2} {seconds:4.1f}s {cited:16} {problem or ''}")
+        print(
+            f"{'FAIL' if problem else 'ok':4} {question['id']:9} {seconds:4.1f}s {cited:16} {problem or ''}"
+        )
         report.append(
-            f"## {number} ({question['category']}), cited: {cited}\n\n**Question:** "
+            f"## {question['id']} ({question['category']}), cited: {cited}\n\n**Question:** "
             f"{question['prompt']}\n\n**Reference:** {question['referenceResponse']}\n\n"
             f"**Answer:**\n\n{body.get('answer', body)}\n"
         )

@@ -4,8 +4,8 @@ locals {
   alert_topic_arn = "arn:aws:sns:${local.region}:${local.account_id}:${local.project_name}-alerts"
 
   dimensions_api   = { ApiName = aws_api_gateway_rest_api.main.name, Stage = aws_api_gateway_stage.main.stage_name }
-  dimensions_chat  = { FunctionName = aws_lambda_function.chat.function_name }
-  dimensions_model = { ModelId = local.chat_model_id }
+  dimensions_chat  = { FunctionName = aws_lambda_function.lambda_chat.function_name }
+  dimensions_model = { ModelId = local.bedrock_model_id_chat }
 
   daily_model_cost_limit = 1 # USD
 }
@@ -13,6 +13,7 @@ locals {
 # ##############################
 # App
 # ##############################
+# server error 5XX
 resource "aws_cloudwatch_metric_alarm" "server_errors" {
   alarm_name          = "${local.name_prefix}-server-errors"
   alarm_description   = "2 or more failed requests (5XX) in 15 minutes."
@@ -28,6 +29,7 @@ resource "aws_cloudwatch_metric_alarm" "server_errors" {
   alarm_actions       = [local.alert_topic_arn]
 }
 
+# p95 latency
 resource "aws_cloudwatch_metric_alarm" "slow_answers" {
   alarm_name          = "${local.name_prefix}-slow-answers"
   alarm_description   = "p95 latency above 15 seconds for 15 minutes. API Gateway gives up at 29 seconds."
@@ -43,6 +45,7 @@ resource "aws_cloudwatch_metric_alarm" "slow_answers" {
   alarm_actions       = [local.alert_topic_arn]
 }
 
+# History errors
 resource "aws_cloudwatch_metric_alarm" "history_not_saved" {
   alarm_name          = "${local.name_prefix}-history-not-saved"
   alarm_description   = "A chat was answered but not saved."

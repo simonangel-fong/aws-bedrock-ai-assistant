@@ -3,7 +3,7 @@
 locals {
   audit_log_groups = {
     api  = aws_cloudwatch_log_group.api.name
-    chat = aws_cloudwatch_log_group.chat.name
+    chat = aws_cloudwatch_log_group.lambda_chat.name
   }
 
   audit_queries = {

@@ -1,11 +1,5 @@
 # iam_github_ci.tf
 
-data "aws_caller_identity" "current" {}
-
-data "aws_iam_openid_connect_provider" "github" {
-  url = "https://token.actions.githubusercontent.com"
-}
-
 locals {
   account_id       = data.aws_caller_identity.current.account_id
   state_bucket_arn = "arn:aws:s3:::${var.state_bucket_name}"

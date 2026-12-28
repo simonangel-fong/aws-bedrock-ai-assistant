@@ -1,6 +1,8 @@
-# CI/CD
+# CI/CD Pipelines with GitHub Actions
 
-- [CI/CD](#cicd)
+[Back](../README.md)
+
+- [CI/CD Pipelines with GitHub Actions](#cicd-pipelines-with-github-actions)
   - [Pipelines](#pipelines)
     - [Code quality check](#code-quality-check)
     - [Terraform plan](#terraform-plan)
@@ -60,6 +62,8 @@ Jobs:
    - show the plan in the run summary (public), with a warning if resources are destroyed or replaced
 
 Not a required check yet.
+
+![pipeline_tf_plan](./images/pipeline_tf_plan.png)
 
 ---
 
@@ -279,7 +283,18 @@ gh variable list --env dev
 gh variable list --env platform
 ```
 
-- No GitHub secrets: AWS access uses OIDC
+- GitHub secrets: only the Cloudflare token, AWS access uses OIDC
+
+| Secret                 | Token permissions on `arguswatcher.net` | Scope                     |
+| ---------------------- | --------------------------------------- | ------------------------- |
+| `CLOUDFLARE_API_TOKEN` | DNS read                                | repository, for PR plans  |
+| `CLOUDFLARE_API_TOKEN` | DNS edit                                | `dev`, for apply, destroy |
+
+```sh
+gh variable set CLOUDFLARE_ZONE_ID            # zone ID, not a secret
+gh secret set CLOUDFLARE_API_TOKEN            # read-only token
+gh secret set CLOUDFLARE_API_TOKEN --env dev  # edit token
+```
 
 ---
 

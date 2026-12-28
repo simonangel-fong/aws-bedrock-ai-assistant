@@ -114,6 +114,8 @@ jobs:
       id-token: write # AWS OIDC
     env:
       TF_VAR_allowed_account_ids: '["${{ vars.AWS_ACCOUNT_ID }}"]'
+      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_cloudflare_zone_id: ${{ vars.CLOUDFLARE_ZONE_ID }}
     defaults:
       run:
         shell: bash
@@ -153,8 +155,8 @@ jobs:
       # Only new, changed and deleted runbooks are processed.
       - name: index runbooks
         run: |
-          kb=$(terraform output -raw knowledge_base_id)
-          ds=$(terraform output -raw knowledge_base_data_source_id)
+          kb=$(terraform output -raw bedrock_knowledge_base_id)
+          ds=$(terraform output -raw bedrock_knowledge_base_data_source_id)
           job=$(aws bedrock-agent start-ingestion-job --knowledge-base-id "$kb" --data-source-id "$ds" \
             --query ingestionJob.ingestionJobId --output text)
           for _ in {1..60}; do
@@ -171,8 +173,8 @@ jobs:
       - name: check deploy
         timeout-minutes: 15
         run: |
-          CHAT_FUNCTION=$(terraform output -raw chat_function_name)
-          CHAT_TABLE=$(terraform output -raw chat_table_name)
+          CHAT_FUNCTION=$(terraform output -raw lambda_function_name_chat)
+          CHAT_TABLE=$(terraform output -raw dynamodb_tb_chat)
           WEB_URL=$(terraform output -raw web_url)
           export CHAT_FUNCTION CHAT_TABLE WEB_URL
           uv run "$GITHUB_WORKSPACE/tests/live/check_deploy.py"
