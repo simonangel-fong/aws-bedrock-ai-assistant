@@ -14,6 +14,7 @@ locals {
   }
 
   # ##############################
+  # GitHub
   # ##############################
   github_repository = "simonangel-fong/aws-bedrock-ai-assistant"
   github_owner      = split("/", local.github_repository)[0]
